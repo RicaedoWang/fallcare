@@ -1,0 +1,48 @@
+.alert-hover {
+  background: #fafafa;
+}
+
+/* ---------------- 实时画面：未开启时的占位 ----------------
+   这里不用灰度图当底：灰度图会被当成"画面卡住了"。
+   纯深色 + 一个播放三角 + 两行说明，意图明确——"还没开始，点我"。
+   高度给 320rpx 是照着 16:9 的手机观感估的，比真实画面矮一点，
+   点开之后不会因为高度突变把下面的告警列表顶得很突兀。 */
+.live-off {
+  height: 320rpx;
+  background: linear-gradient(160deg, #1f2937, #111827);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10rpx;
+}
+
+.live-off-icon {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 50%;
+  border: 3rpx solid rgba(255, 255, 255, 0.55);
+  color: #fff;
+  font-size: 40rpx;
+  line-height: 92rpx;
+  text-align: center;
+  padding-left: 6rpx;
+  box-sizing: border-box;
+}
+
+.live-off-t {
+  color: #fff;
+  font-size: 32rpx;
+  font-weight: 600;
+  letter-spacing: 1rpx;
+}
+
+.live-off-s {
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 24rpx;
+}
+
+.live-off-w {
+  color: #fbbf24;
+  font-size: 24rpx;
+}

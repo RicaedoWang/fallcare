@@ -1,0 +1,137 @@
+{
+  "_说明": "危险程度分级表。规则自上而下匹配，第一条命中即生效（顺序即优先级）。改这里不用改代码。",
+  "_字段": {
+    "id": "规则编号，会写进 alerts.rule_id，用于倒查『这条告警凭什么定级』",
+    "type": "事件类型；\"*\" 表示兜底。当前端侧能发的是 fall / sit / presence / noise",
+    "stage": "事件阶段，可以是字符串或数组",
+    "min_score": "置信度下限（含）",
+    "max_score": "置信度上限（不含），用于划区间",
+    "verdict": "要求视觉复核结论等于此值；配 min_verdict_conf 使用",
+    "min_duration_s": "持续时间下限（秒），用于久卧这类『时间才是判据』的规则",
+    "night": "true 表示只在夜间时段生效（22:00-06:00，见 NIGHT_RANGE）",
+    "min_age": "住户年龄下限；档案里 age 为 null 时此条不匹配（不编数据）",
+    "alone_only": "true 表示只对独居住户生效；alone 为 null 时不匹配",
+    "needs_review": "true 表示定级前必须过一次视觉复核（T-805 二次确认）",
+    "escalate_after_s": "覆盖预案默认的升级时限（可选）"
+  },
+
+  "rules": [
+    {
+      "id": "R-FALL-VISION",
+      "name": "确认跌倒 + 视觉复核确认",
+      "type": "fall",
+      "stage": "confirmed",
+      "verdict": "fall",
+      "min_verdict_conf": 0.75,
+      "level": 2,
+      "playbook": "fall_high",
+      "why": "端侧判 confirmed，视觉复核也判 fall，两条独立证据同向"
+    },
+    {
+      "id": "R-FALL-ALONE-ELDER",
+      "name": "独居高龄 · 确认跌倒",
+      "type": "fall",
+      "stage": "confirmed",
+      "alone_only": true,
+      "min_age": 70,
+      "level": 2,
+      "playbook": "fall_high",
+      "why": "端侧时空逻辑已确认跌倒，独居高龄无人第一时间发现，风险更高"
+    },
+    {
+      "id": "R-FALL-HIGH",
+      "name": "确认跌倒 · 高置信度（快速通道）",
+      "type": "fall",
+      "stage": "confirmed",
+      "min_score": 0.55,
+      "level": 2,
+      "playbook": "fall_high",
+      "why": "端侧 confirmed 且单帧模型分≥0.55（FALL_STRONG），不进模型直接 L2"
+    },
+    {
+      "id": "R-FALL-TEMPORAL",
+      "name": "确认跌倒 · 躯干实测横躺",
+      "type": "fall",
+      "stage": "confirmed",
+      "temporal": {"min_trunk_deg": 45},
+      "level": 2,
+      "playbook": "fall_high",
+      "why": "端侧 confirmed 且躯干倾角实测≥45°（trunk_deg 有真实数值，端侧真的测到人横躺，不是靠横框猜）。trunk=-1 表示关键点缺失、没测到，不算时序证据"
+    },
+    {
+      "id": "R-FALL-MID",
+      "name": "确认跌倒 · 待视觉复核",
+      "type": "fall",
+      "stage": "confirmed",
+      "level": 1,
+      "playbook": "fall_check",
+      "needs_review": true,
+      "why": "端侧时空逻辑判 confirmed，但单帧模型分不高，先视觉复核：复核判 fall 则升 L2（R-FALL-VISION）"
+    },
+    {
+      "id": "R-FALL-UNCERTAIN",
+      "name": "端侧看不清 · 仅记录",
+      "type": "fall",
+      "stage": "uncertain",
+      "level": 0,
+      "playbook": "log_only",
+      "needs_review": false,
+      "why": "端侧明说判不了（人只进半个身子/太远/髋点被挡），不是结论，只入库等主机复核，绝不惊动人"
+    },
+    {
+      "id": "R-FALL-LOW",
+      "name": "疑似跌倒 / 低分",
+      "type": "fall",
+      "min_score": 0.0,
+      "level": 1,
+      "playbook": "fall_check",
+      "needs_review": true,
+      "why": "端侧自己都没确认，先提醒看一眼"
+    },
+    {
+      "id": "R-STILL-LONG",
+      "name": "长时间无动作",
+      "type": "still",
+      "min_duration_s": 300,
+      "level": 1,
+      "playbook": "still_check",
+      "why": "久卧不动可能是跌倒后无法起身，也可能是睡觉，需要人确认",
+      "_端侧现状": "端侧目前不发 still 事件，这条规则先就位，等端侧补类型即可生效"
+    },
+    {
+      "id": "R-BED-EXIT-NIGHT",
+      "name": "夜间离床",
+      "type": "bed_exit",
+      "night": true,
+      "level": 1,
+      "playbook": "night_check",
+      "why": "夜间起夜是高龄老人跌倒高发场景",
+      "_端侧现状": "端侧目前不发 bed_exit 事件，规则先就位"
+    },
+    {
+      "id": "R-CLUTTER",
+      "name": "地面杂物堆积",
+      "type": "clutter",
+      "min_score": 0.6,
+      "level": 0,
+      "playbook": "log_only",
+      "why": "不是急症，进记录供日报汇总，不打扰人"
+    },
+    {
+      "id": "R-PRESENCE",
+      "name": "画面里有人",
+      "type": "presence",
+      "level": 0,
+      "playbook": "log_only",
+      "why": "presence 的 score 常高达 0.95，但它只表示『有人』，不是危险"
+    },
+    {
+      "id": "R-DEFAULT",
+      "name": "其他类型 · 仅记录",
+      "type": "*",
+      "level": 0,
+      "playbook": "log_only",
+      "why": "没有匹配到任何风险规则，按记录处理"
+    }
+  ]
+}

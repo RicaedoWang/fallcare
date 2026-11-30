@@ -1,0 +1,211 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1520" height="1354" viewBox="0 0 1520 1354" role="img" aria-label="FallCare 全流程时序">
+<title>FallCare 全流程时序</title>
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#64748b"/></marker>
+  <marker id="arrB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#4338ca"/></marker>
+  <marker id="arrG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#15803d"/></marker>
+</defs>
+<rect width="1520" height="1354" fill="#ffffff"/>
+<text x="28.0" y="48.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="25" fill="#0f172a" text-anchor="start" font-weight="700" opacity="1" >FallCare 全流程时序 · 一次跌倒从像素到家属手机</text>
+<text x="28.0" y="76.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="12" fill="#64748b" text-anchor="start" font-weight="normal" opacity="1" >左列＝实际传输的数据；中列＝动作；右列＝方法与代码位置。虚线为「可选/异步」，实线为主链路。</text>
+<text x="40.0" y="104.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="10" fill="#64748b" text-anchor="start" font-weight="700" opacity="1" >传输的数据</text>
+<text x="600.0" y="104.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="10" fill="#64748b" text-anchor="start" font-weight="700" opacity="1" >动作</text>
+<text x="880.0" y="104.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="10" fill="#64748b" text-anchor="start" font-weight="700" opacity="1" >方法与代码位置</text>
+<rect x="24.0" y="112.0" width="336.0" height="62.0" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" opacity="1"/>
+<text x="34.0" y="130.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.6" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >chn0 640×480 RGB565</text>
+<text x="34.0" y="143.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.6" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >chn1 640×360 RGBP888</text>
+<rect x="372.0" y="112.0" width="480.0" height="62.0" rx="6" fill="#ffffff" stroke="#0e7490" stroke-width="1.3" opacity="1"/>
+<rect x="384.0" y="120.0" width="30.0" height="18.0" rx="9" fill="#0e7490" stroke="#0e7490" stroke-width="0" opacity="1"/>
+<text x="399.0" y="133.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="600" opacity="1" >01</text>
+<text x="422.0" y="134.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#0e7490" text-anchor="start" font-weight="700" opacity="1" >采集</text>
+<text x="422.0" y="152.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.5" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >Sensor 双通道出图</text>
+<rect x="860.0" y="112.0" width="636.0" height="62.0" rx="6" fill="#fcfcff" stroke="#cbd5e1" stroke-width="1" opacity="1"/>
+<text x="870.0" y="130.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.8" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >ISP 硬件分路；两种格式互斥</text>
+<text x="870.0" y="143.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.8" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >ai_mix.py L494–600</text>
+<line x1="362.0" y1="143.0" x2="371.0" y2="143.0" stroke="#0e7490" stroke-width="1.8" marker-end="url(#arr)"/>
+<line x1="852.0" y1="143.0" x2="858.0" y2="143.0" stroke="#cbd5e1" stroke-width="1.2" marker-end="url(#arr)"/>
+<rect x="24.0" y="186.0" width="336.0" height="62.0" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" opacity="1"/>
+<text x="34.0" y="204.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.6" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >pose 17 关键点 / falldown 框+分数</text>
+<text x="34.0" y="217.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.6" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >face_det 框+五官 / face_rec 512 维</text>
+<rect x="372.0" y="186.0" width="480.0" height="62.0" rx="6" fill="#ffffff" stroke="#0e7490" stroke-width="1.3" opacity="1"/>
+<rect x="384.0" y="194.0" width="30.0" height="18.0" rx="9" fill="#0e7490" stroke="#0e7490" stroke-width="0" opacity="1"/>
+<text x="399.0" y="207.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="600" opacity="1" >02</text>
+<text x="422.0" y="208.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#0e7490" text-anchor="start" font-weight="700" opacity="1" >推理</text>
+<text x="422.0" y="226.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.5" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >四模型串行前向</text>
+<rect x="860.0" y="186.0" width="636.0" height="62.0" rx="6" fill="#fcfcff" stroke="#cbd5e1" stroke-width="1" opacity="1"/>
+<text x="870.0" y="204.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.8" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >KPU + MMZ 常驻；单帧 144 ms</text>
+<text x="870.0" y="217.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.8" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >ai_mix.py L601–700</text>
+<line x1="362.0" y1="217.0" x2="371.0" y2="217.0" stroke="#0e7490" stroke-width="1.8" marker-end="url(#arr)"/>
+<line x1="852.0" y1="217.0" x2="858.0" y2="217.0" stroke="#cbd5e1" stroke-width="1.2" marker-end="url(#arr)"/>
+<rect x="24.0" y="260.0" width="336.0" height="62.0" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" opacity="1"/>
+<text x="34.0" y="278.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.6" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >stage ∈ normal / suspected / confirmed / uncertain</text>
+<text x="34.0" y="291.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.6" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >证据：trunk_deg · body_wh · lie_credible</text>
+<rect x="372.0" y="260.0" width="480.0" height="62.0" rx="6" fill="#ffffff" stroke="#0e7490" stroke-width="1.3" opacity="1"/>
+<rect x="384.0" y="268.0" width="30.0" height="18.0" rx="9" fill="#0e7490" stroke="#0e7490" stroke-width="0" opacity="1"/>
+<text x="399.0" y="281.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="600" opacity="1" >03</text>
+<text x="422.0" y="282.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#0e7490" text-anchor="start" font-weight="700" opacity="1" >端侧判定</text>
+<text x="422.0" y="300.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.5" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >状态机给出 stage</text>
+<rect x="860.0" y="260.0" width="636.0" height="62.0" rx="6" fill="#fcfcff" stroke="#cbd5e1" stroke-width="1" opacity="1"/>
+<text x="870.0" y="278.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.8" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >lie_ok + 锁存 + 躯干角；半身不判</text>
+<text x="870.0" y="291.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.8" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >ai_mix.py L875–1105</text>
+<line x1="362.0" y1="291.0" x2="371.0" y2="291.0" stroke="#0e7490" stroke-width="1.8" marker-end="url(#arr)"/>
+<line x1="852.0" y1="291.0" x2="858.0" y2="291.0" stroke="#cbd5e1" stroke-width="1.2" marker-end="url(#arr)"/>
+<rect x="24.0" y="334.0" width="336.0" height="62.0" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" opacity="1"/>
+<text x="34.0" y="352.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.6" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >EVT {seq,type,stage,score,who,ev{...},bbox}</text>
+<text x="34.0" y="365.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.6" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >THB 缩略图 JPEG（紧跟 EVT）</text>
+<rect x="372.0" y="334.0" width="480.0" height="62.0" rx="6" fill="#ffffff" stroke="#0e7490" stroke-width="1.3" opacity="1"/>
+<rect x="384.0" y="342.0" width="30.0" height="18.0" rx="9" fill="#0e7490" stroke="#0e7490" stroke-width="0" opacity="1"/>
+<text x="399.0" y="355.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="600" opacity="1" >04</text>
+<text x="422.0" y="356.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#0e7490" text-anchor="start" font-weight="700" opacity="1" >编码上行</text>
+<text x="422.0" y="374.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.5" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >组帧发串口</text>
+<rect x="860.0" y="334.0" width="636.0" height="62.0" rx="6" fill="#fcfcff" stroke="#cbd5e1" stroke-width="1" opacity="1"/>
+<text x="870.0" y="352.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.8" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >行协议 + 二进制体；seq 递增</text>
+<text x="870.0" y="365.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.8" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >ai_mix.py L1106–1180</text>
+<line x1="362.0" y1="365.0" x2="371.0" y2="365.0" stroke="#0e7490" stroke-width="1.8" marker-end="url(#arr)"/>
+<line x1="852.0" y1="365.0" x2="858.0" y2="365.0" stroke="#cbd5e1" stroke-width="1.2" marker-end="url(#arr)"/>
+<rect x="24.0" y="408.0" width="336.0" height="62.0" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" opacity="1"/>
+<text x="34.0" y="426.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.6" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >字节流：EVT / THB / HBT / FRM / SNP</text>
+<text x="34.0" y="439.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.6" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >HBT 每 30 帧一条（st/trunk/fps）</text>
+<rect x="372.0" y="408.0" width="480.0" height="62.0" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.3" opacity="1"/>
+<rect x="384.0" y="416.0" width="30.0" height="18.0" rx="9" fill="#334155" stroke="#334155" stroke-width="0" opacity="1"/>
+<text x="399.0" y="429.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="600" opacity="1" >05</text>
+<text x="422.0" y="430.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#334155" text-anchor="start" font-weight="700" opacity="1" >传输</text>
+<text x="422.0" y="448.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.5" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >UART4 921600</text>
+<rect x="860.0" y="408.0" width="636.0" height="62.0" rx="6" fill="#fcfcff" stroke="#cbd5e1" stroke-width="1" opacity="1"/>
+<text x="870.0" y="426.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.8" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >921600 8N1，无硬件流控</text>
+<text x="870.0" y="439.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.8" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >UART 占单帧 66%（150–160 ms）</text>
+<line x1="362.0" y1="439.0" x2="371.0" y2="439.0" stroke="#334155" stroke-width="1.8" marker-end="url(#arr)"/>
+<line x1="852.0" y1="439.0" x2="858.0" y2="439.0" stroke="#cbd5e1" stroke-width="1.2" marker-end="url(#arr)"/>
+<rect x="24.0" y="482.0" width="336.0" height="62.0" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" opacity="1"/>
+<text x="34.0" y="500.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.6" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >kind + payload（dict / (seq, bytes)）</text>
+<rect x="372.0" y="482.0" width="480.0" height="62.0" rx="6" fill="#ffffff" stroke="#4338ca" stroke-width="1.3" opacity="1"/>
+<rect x="384.0" y="490.0" width="30.0" height="18.0" rx="9" fill="#4338ca" stroke="#4338ca" stroke-width="0" opacity="1"/>
+<text x="399.0" y="503.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="600" opacity="1" >06</text>
+<text x="422.0" y="504.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#4338ca" text-anchor="start" font-weight="700" opacity="1" >分帧</text>
+<text x="422.0" y="522.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.5" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >FrameParser 切帧</text>
+<rect x="860.0" y="482.0" width="636.0" height="62.0" rx="6" fill="#fcfcff" stroke="#cbd5e1" stroke-width="1" opacity="1"/>
+<text x="870.0" y="500.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.8" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >按行头切分，坏帧计 BAD</text>
+<text x="870.0" y="513.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.8" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >serial_bridge.py L48–63</text>
+<line x1="362.0" y1="513.0" x2="371.0" y2="513.0" stroke="#4338ca" stroke-width="1.8" marker-end="url(#arr)"/>
+<line x1="852.0" y1="513.0" x2="858.0" y2="513.0" stroke="#cbd5e1" stroke-width="1.2" marker-end="url(#arr)"/>
+<rect x="24.0" y="556.0" width="336.0" height="62.0" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" opacity="1"/>
+<text x="34.0" y="574.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.6" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >events 行（seq 唯一，重传去重）</text>
+<text x="34.0" y="587.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.6" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >thumbs/{sid}_{seq}.jpg；HBT → 实时姿态</text>
+<rect x="372.0" y="556.0" width="480.0" height="62.0" rx="6" fill="#ffffff" stroke="#4338ca" stroke-width="1.3" opacity="1"/>
+<rect x="384.0" y="564.0" width="30.0" height="18.0" rx="9" fill="#4338ca" stroke="#4338ca" stroke-width="0" opacity="1"/>
+<text x="399.0" y="577.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="600" opacity="1" >07</text>
+<text x="422.0" y="578.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#4338ca" text-anchor="start" font-weight="700" opacity="1" >入库分流</text>
+<text x="422.0" y="596.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.5" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >Receiver 按类型落库</text>
+<rect x="860.0" y="556.0" width="636.0" height="62.0" rx="6" fill="#fcfcff" stroke="#cbd5e1" stroke-width="1" opacity="1"/>
+<text x="870.0" y="574.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.8" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >SQLite 单写者；去重靠 seq</text>
+<text x="870.0" y="587.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.8" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >serial_bridge.py L64–166</text>
+<line x1="362.0" y1="587.0" x2="371.0" y2="587.0" stroke="#4338ca" stroke-width="1.8" marker-end="url(#arr)"/>
+<line x1="852.0" y1="587.0" x2="858.0" y2="587.0" stroke="#cbd5e1" stroke-width="1.2" marker-end="url(#arr)"/>
+<rect x="24.0" y="630.0" width="336.0" height="62.0" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" opacity="1"/>
+<text x="34.0" y="648.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.6" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >200 帧 ≈ 40 s ≈ 1.5 MB</text>
+<text x="34.0" y="661.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.6" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >事件后钉 3 s / 6 s 窗口</text>
+<rect x="372.0" y="630.0" width="480.0" height="62.0" rx="6" fill="#ffffff" stroke="#4338ca" stroke-width="1.3" opacity="1"/>
+<rect x="384.0" y="638.0" width="30.0" height="18.0" rx="9" fill="#4338ca" stroke="#4338ca" stroke-width="0" opacity="1"/>
+<text x="399.0" y="651.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="600" opacity="1" >08</text>
+<text x="422.0" y="652.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#4338ca" text-anchor="start" font-weight="700" opacity="1" >帧汇聚</text>
+<text x="422.0" y="670.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.5" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >环形缓冲 + 钉帧</text>
+<rect x="860.0" y="630.0" width="636.0" height="62.0" rx="6" fill="#fcfcff" stroke="#cbd5e1" stroke-width="1" opacity="1"/>
+<text x="870.0" y="648.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.8" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >内存 deque；开线程写盘不阻塞串口</text>
+<text x="870.0" y="661.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.8" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >camera.py L402–486</text>
+<line x1="362.0" y1="661.0" x2="371.0" y2="661.0" stroke="#4338ca" stroke-width="1.8" marker-end="url(#arr)"/>
+<line x1="852.0" y1="661.0" x2="858.0" y2="661.0" stroke="#cbd5e1" stroke-width="1.2" marker-end="url(#arr)"/>
+<rect x="24.0" y="704.0" width="336.0" height="62.0" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" opacity="1"/>
+<text x="34.0" y="722.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.6" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >输入：events 行 + 档案 + 复核</text>
+<text x="34.0" y="735.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.6" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >输出：level / rule_id / why / playbook</text>
+<rect x="372.0" y="704.0" width="480.0" height="62.0" rx="6" fill="#ffffff" stroke="#b91c1c" stroke-width="1.3" opacity="1"/>
+<rect x="384.0" y="712.0" width="30.0" height="18.0" rx="9" fill="#b91c1c" stroke="#b91c1c" stroke-width="0" opacity="1"/>
+<text x="399.0" y="725.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="600" opacity="1" >09</text>
+<text x="422.0" y="726.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#b91c1c" text-anchor="start" font-weight="700" opacity="1" >规则定级</text>
+<text x="422.0" y="744.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.5" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >risk.classify</text>
+<rect x="860.0" y="704.0" width="636.0" height="62.0" rx="6" fill="#fcfcff" stroke="#cbd5e1" stroke-width="1" opacity="1"/>
+<text x="870.0" y="722.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.8" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >JSON 规则表先到先得；L2 需 confirmed</text>
+<text x="870.0" y="735.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.8" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >risk.py L100–204</text>
+<line x1="362.0" y1="735.0" x2="371.0" y2="735.0" stroke="#b91c1c" stroke-width="1.8" marker-end="url(#arr)"/>
+<line x1="852.0" y1="735.0" x2="858.0" y2="735.0" stroke="#cbd5e1" stroke-width="1.2" marker-end="url(#arr)"/>
+<rect x="24.0" y="778.0" width="336.0" height="62.0" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" opacity="1"/>
+<text x="34.0" y="796.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.6" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >5 张 JPEG + 相对时间 + 事件上下文</text>
+<text x="34.0" y="809.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.6" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >返回 verdict / confidence / trajectory</text>
+<rect x="372.0" y="778.0" width="480.0" height="62.0" rx="6" fill="#ffffff" stroke="#b91c1c" stroke-width="1.3" opacity="1"/>
+<rect x="384.0" y="786.0" width="30.0" height="18.0" rx="9" fill="#b91c1c" stroke="#b91c1c" stroke-width="0" opacity="1"/>
+<text x="399.0" y="799.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="600" opacity="1" >10</text>
+<text x="422.0" y="800.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#b91c1c" text-anchor="start" font-weight="700" opacity="1" >视觉复核</text>
+<text x="422.0" y="818.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.5" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >多帧送审（可选）</text>
+<rect x="860.0" y="778.0" width="636.0" height="62.0" rx="6" fill="#fcfcff" stroke="#cbd5e1" stroke-width="1" opacity="1"/>
+<text x="870.0" y="796.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.8" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >HTTPS OpenAI 兼容 → DeepSeek</text>
+<text x="870.0" y="809.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.8" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >review.py L154–257</text>
+<line x1="362.0" y1="809.0" x2="371.0" y2="809.0" stroke="#b91c1c" stroke-width="1.8" marker-end="url(#arr)"/>
+<line x1="852.0" y1="809.0" x2="858.0" y2="809.0" stroke="#cbd5e1" stroke-width="1.2" marker-end="url(#arr)"/>
+<rect x="24.0" y="852.0" width="336.0" height="62.0" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" opacity="1"/>
+<text x="34.0" y="870.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.6" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >工具调用轨迹 + finalize(level, action, reason)</text>
+<rect x="372.0" y="852.0" width="480.0" height="62.0" rx="6" fill="#ffffff" stroke="#b91c1c" stroke-width="1.3" opacity="1"/>
+<rect x="384.0" y="860.0" width="30.0" height="18.0" rx="9" fill="#b91c1c" stroke="#b91c1c" stroke-width="0" opacity="1"/>
+<text x="399.0" y="873.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="600" opacity="1" >11</text>
+<text x="422.0" y="874.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#b91c1c" text-anchor="start" font-weight="700" opacity="1" >Agent 裁定</text>
+<text x="422.0" y="892.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.5" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >LangChain create_agent</text>
+<rect x="860.0" y="852.0" width="636.0" height="62.0" rx="6" fill="#fcfcff" stroke="#cbd5e1" stroke-width="1" opacity="1"/>
+<text x="870.0" y="870.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.8" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >5 工具；recursion_limit=16</text>
+<text x="870.0" y="883.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.8" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >agent.py L188–283 / L527–565</text>
+<line x1="362.0" y1="883.0" x2="371.0" y2="883.0" stroke="#b91c1c" stroke-width="1.8" marker-end="url(#arr)"/>
+<line x1="852.0" y1="883.0" x2="858.0" y2="883.0" stroke="#cbd5e1" stroke-width="1.2" marker-end="url(#arr)"/>
+<rect x="24.0" y="926.0" width="336.0" height="62.0" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" opacity="1"/>
+<text x="34.0" y="944.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.6" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >level 0/1/2 + temporal_hold 等标记</text>
+<rect x="372.0" y="926.0" width="480.0" height="62.0" rx="6" fill="#ffffff" stroke="#b91c1c" stroke-width="1.3" opacity="1"/>
+<rect x="384.0" y="934.0" width="30.0" height="18.0" rx="9" fill="#b91c1c" stroke="#b91c1c" stroke-width="0" opacity="1"/>
+<text x="399.0" y="947.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="600" opacity="1" >12</text>
+<text x="422.0" y="948.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#b91c1c" text-anchor="start" font-weight="700" opacity="1" >裁决闸</text>
+<text x="422.0" y="966.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.5" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >四道门收口</text>
+<rect x="860.0" y="926.0" width="636.0" height="62.0" rx="6" fill="#fcfcff" stroke="#cbd5e1" stroke-width="1" opacity="1"/>
+<text x="870.0" y="944.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.8" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >规则下限 / 时序 hold / suspected 封顶 / uncertain 封顶</text>
+<text x="870.0" y="957.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.8" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >agent.py L560–650</text>
+<line x1="362.0" y1="957.0" x2="371.0" y2="957.0" stroke="#b91c1c" stroke-width="1.8" marker-end="url(#arr)"/>
+<line x1="852.0" y1="957.0" x2="858.0" y2="957.0" stroke="#cbd5e1" stroke-width="1.2" marker-end="url(#arr)"/>
+<rect x="24.0" y="1000.0" width="336.0" height="62.0" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" opacity="1"/>
+<text x="34.0" y="1018.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.6" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >alerts 行（level, channel, rule_id, rule_why, merged_events）</text>
+<rect x="372.0" y="1000.0" width="480.0" height="62.0" rx="6" fill="#ffffff" stroke="#b91c1c" stroke-width="1.3" opacity="1"/>
+<rect x="384.0" y="1008.0" width="30.0" height="18.0" rx="9" fill="#b91c1c" stroke="#b91c1c" stroke-width="0" opacity="1"/>
+<text x="399.0" y="1021.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="600" opacity="1" >13</text>
+<text x="422.0" y="1022.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#b91c1c" text-anchor="start" font-weight="700" opacity="1" >告警落库</text>
+<text x="422.0" y="1040.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.5" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >_emit_alert</text>
+<rect x="860.0" y="1000.0" width="636.0" height="62.0" rx="6" fill="#fcfcff" stroke="#cbd5e1" stroke-width="1" opacity="1"/>
+<text x="870.0" y="1018.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.8" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >同类合并只升不降；L0 也落库占位</text>
+<text x="870.0" y="1031.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.8" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >agent.py L343–462</text>
+<line x1="362.0" y1="1031.0" x2="371.0" y2="1031.0" stroke="#b91c1c" stroke-width="1.8" marker-end="url(#arr)"/>
+<line x1="852.0" y1="1031.0" x2="858.0" y2="1031.0" stroke="#cbd5e1" stroke-width="1.2" marker-end="url(#arr)"/>
+<rect x="24.0" y="1074.0" width="336.0" height="62.0" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" opacity="1"/>
+<text x="34.0" y="1092.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.6" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >deliveries 行 + 正文（住户/时间/判定）</text>
+<text x="34.0" y="1105.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.6" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >webhook POST JSON / weixin CLI</text>
+<rect x="372.0" y="1074.0" width="480.0" height="62.0" rx="6" fill="#ffffff" stroke="#b45309" stroke-width="1.3" opacity="1"/>
+<rect x="384.0" y="1082.0" width="30.0" height="18.0" rx="9" fill="#b45309" stroke="#b45309" stroke-width="0" opacity="1"/>
+<text x="399.0" y="1095.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="600" opacity="1" >14</text>
+<text x="422.0" y="1096.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#b45309" text-anchor="start" font-weight="700" opacity="1" >投递</text>
+<text x="422.0" y="1114.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.5" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >dispatch → notify</text>
+<rect x="860.0" y="1074.0" width="636.0" height="62.0" rx="6" fill="#fcfcff" stroke="#cbd5e1" stroke-width="1" opacity="1"/>
+<text x="870.0" y="1092.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.8" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >HTTP(S)；回环 trust_env=False</text>
+<text x="870.0" y="1105.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.8" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >状态 sent / submitted / failed</text>
+<line x1="362.0" y1="1105.0" x2="371.0" y2="1105.0" stroke="#b45309" stroke-width="1.8" marker-end="url(#arr)"/>
+<line x1="852.0" y1="1105.0" x2="858.0" y2="1105.0" stroke="#cbd5e1" stroke-width="1.2" marker-end="url(#arr)"/>
+<rect x="24.0" y="1148.0" width="336.0" height="62.0" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" opacity="1"/>
+<text x="34.0" y="1166.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.6" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >GET /api/alerts（20 s 轮询）</text>
+<text x="34.0" y="1179.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.6" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >POST /ack · /false-alarm</text>
+<rect x="372.0" y="1148.0" width="480.0" height="62.0" rx="6" fill="#ffffff" stroke="#b45309" stroke-width="1.3" opacity="1"/>
+<rect x="384.0" y="1156.0" width="30.0" height="18.0" rx="9" fill="#b45309" stroke="#b45309" stroke-width="0" opacity="1"/>
+<text x="399.0" y="1169.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="600" opacity="1" >15</text>
+<text x="422.0" y="1170.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="12.5" fill="#b45309" text-anchor="start" font-weight="700" opacity="1" >家属处置</text>
+<text x="422.0" y="1188.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.5" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >小程序/Web 查看与确认</text>
+<rect x="860.0" y="1148.0" width="636.0" height="62.0" rx="6" fill="#fcfcff" stroke="#cbd5e1" stroke-width="1" opacity="1"/>
+<text x="870.0" y="1166.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.8" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >REST + WS + MJPEG；未确认超时升层</text>
+<text x="870.0" y="1179.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="8.8" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >dispatch.py L263–330</text>
+<line x1="362.0" y1="1179.0" x2="371.0" y2="1179.0" stroke="#b45309" stroke-width="1.8" marker-end="url(#arr)"/>
+<line x1="852.0" y1="1179.0" x2="858.0" y2="1179.0" stroke="#cbd5e1" stroke-width="1.2" marker-end="url(#arr)"/>
+<rect x="24.0" y="1228.0" width="1472.0" height="108.0" rx="9" fill="#fef2f2" stroke="#b91c1c" stroke-width="1" opacity="1"/>
+<text x="40.0" y="1250.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="11" fill="#b91c1c" text-anchor="start" font-weight="700" opacity="1" >读这张图要记住的三件事</text>
+<text x="40.0" y="1272.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.4" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >① 端侧只在「全身入画 + 框高 ≥ 80 px」时出判定；半身、太远时它整段跳过，既不报也不说 —— 这是最隐蔽的漏报形态。</text>
+<text x="40.0" y="1292.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.4" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >② L2 必须建立在端侧 confirmed 之上。suspected / uncertain 最多 L1：主机大模型不许替板子确认它没确认的事。</text>
+<text x="40.0" y="1312.0" font-family="'Microsoft YaHei','PingFang SC','Hiragino Sans GB','Noto Sans CJK SC',sans-serif" font-size="9.4" fill="#334155" text-anchor="start" font-weight="normal" opacity="1" >③ 「发出去」不等于「送达」。weixin 只有 messageId 没有回执，状态只能记 submitted；唯一可实证的出口是本地 webhook sink。</text>
+</svg>

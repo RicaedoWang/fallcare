@@ -1,0 +1,9 @@
+{
+  "_说明": "把本文件复制为 profile.json 并改成真实信息，Agent 的分级会用到。留 null 就别编。",
+  "name": "住户",
+  "age": null,
+  "alone": null,
+  "conditions": [],
+  "fall_history": null,
+  "note": "示例档案。age / alone 填了之后，Agent 才会启用「独居高龄 + 重复跌倒」的 L2 升级判据。"
+}

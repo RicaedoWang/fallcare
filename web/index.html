@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FallCare 家庭看护 · 主机看板</title>
+<style>
+  :root{
+    --bg:#0b0f14; --card:#131a22; --card2:#0f151c; --line:#1f2a36;
+    --txt:#e6edf3; --dim:#8b9bab; --acc:#38bdf8; --red:#ef4444;
+    --grn:#22c55e; --yel:#eab308; --pur:#a78bfa;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);
+       font:14px/1.6 "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  header{display:flex;align-items:center;gap:16px;padding:12px 20px;
+         border-bottom:1px solid var(--line);background:#0d131a;position:sticky;top:0;z-index:9}
+  header h1{font-size:16px;margin:0;font-weight:600;letter-spacing:.5px}
+  header h1 span{color:var(--acc)}
+  .pill{font-size:12px;padding:2px 9px;border-radius:99px;border:1px solid var(--line);color:var(--dim)}
+  .pill.ok{border-color:#14532d;color:var(--grn);background:#052e16}
+  .pill.bad{border-color:#7f1d1d;color:var(--red);background:#2a0a0a}
+  .grow{flex:1}
+  main{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:14px;padding:14px 20px 40px}
+  @media(max-width:980px){main{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .card h2{font-size:13px;margin:0;padding:10px 14px;border-bottom:1px solid var(--line);
+           color:var(--dim);font-weight:600;letter-spacing:.5px;display:flex;align-items:center;gap:8px}
+  .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+  .tile{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+  .tile b{display:block;font-size:22px;font-weight:600;line-height:1.2}
+  .tile i{font-style:normal;font-size:12px;color:var(--dim)}
+  .filters{display:flex;gap:6px;padding:8px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .filters button{background:#0d131a;border:1px solid var(--line);color:var(--dim);
+                  padding:3px 10px;border-radius:6px;font-size:12px;cursor:pointer}
+  .filters button.on{background:#0c4a6e;color:#e0f2fe;border-color:#0369a1}
+  #feed{max-height:calc(100vh - 250px);overflow:auto}
+  .ev{display:grid;grid-template-columns:64px 1fr auto;gap:10px;padding:9px 14px;
+      border-bottom:1px solid #17202a;cursor:pointer;align-items:center}
+  .ev:hover{background:#16202b}
+  .ev.sel{background:#0c2c3f;box-shadow:inset 3px 0 0 var(--acc)}
+  .ev .t{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+  .ev .m{font-size:12px;color:var(--dim)}
+  .ev .sc{font-size:13px;font-variant-numeric:tabular-nums;font-weight:600}
+  .tag{font-size:11px;padding:1px 7px;border-radius:4px;border:1px solid;margin-right:5px}
+  .t-fall{color:#fca5a5;border-color:#7f1d1d;background:#2a0a0a}
+  .t-sit{color:#93c5fd;border-color:#1e3a8a;background:#0a1428}
+  .t-presence{color:#a7f3d0;border-color:#14532d;background:#052e16}
+  .t-noise{color:#cbd5e1;border-color:#334155;background:#111827}
+  .t-other{color:#e9d5ff;border-color:#4c1d95;background:#1a0b2e}
+  .st-confirmed{color:#fecaca}
+  .st-suspected{color:#fde68a}
+  .st-info{color:var(--dim)}
+  .empty{padding:28px 14px;text-align:center;color:#4b5b6b;font-size:13px}
+  #detail{padding:14px}
+  #detail img{width:100%;border-radius:8px;border:1px solid var(--line);image-rendering:pixelated;background:#000}
+  .kv{display:grid;grid-template-columns:88px 1fr;gap:4px 10px;font-size:13px;margin:10px 0}
+  .kv b{color:var(--dim);font-weight:400}
+  .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .btns button{flex:1;min-width:110px;background:#0c4a6e;border:1px solid #0369a1;color:#e0f2fe;
+               padding:7px 10px;border-radius:7px;cursor:pointer;font-size:13px}
+  .btns button:hover{background:#0e5a85}
+  .btns button.ghost{background:#0d131a;border-color:var(--line);color:var(--dim)}
+  .btns button:disabled{opacity:.45;cursor:default}
+  pre{background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:10px;
+      font-size:12px;overflow:auto;max-height:220px;margin:10px 0 0;white-space:pre-wrap;word-break:break-all}
+  #alerts{max-height:220px;overflow:auto}
+  .al{padding:8px 14px;border-bottom:1px solid #17202a;display:flex;gap:8px;align-items:center;font-size:13px}
+  .al .lv{font-weight:600}
+  .al .rule{font-size:10px;color:var(--dim);border:1px solid var(--line);border-radius:4px;
+            padding:1px 5px;cursor:help;font-family:ui-monospace,Consolas,monospace}
+  .al .acts{margin-left:auto;display:flex;gap:6px;align-items:center;flex-shrink:0}
+  .al .acts button{margin-left:0}
+  .al .tag{font-size:11px;color:var(--dim)}
+  .al button{margin-left:auto;background:#0d131a;border:1px solid var(--line);color:var(--dim);
+             border-radius:5px;font-size:11px;padding:2px 8px;cursor:pointer}
+  .bar{display:flex;height:8px;border-radius:99px;overflow:hidden;margin:8px 0 0;background:#0d131a}
+  .bar i{display:block;height:100%}
+  .legend{display:flex;gap:12px;font-size:11px;color:var(--dim);margin-top:6px;flex-wrap:wrap}
+  .legend s{text-decoration:none;display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}
+  /* 摄像头预览：板载 GC2093 -> UART4 -> 主机汇聚 */
+  .cambox{position:relative;background:#000;aspect-ratio:16/9;overflow:hidden}
+  .cambox img{width:100%;height:100%;object-fit:contain;display:block}
+  .cammask{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+           background:rgba(10,14,19,.94);color:#4b5b6b;font-size:13px;text-align:center;padding:0 18px}
+  .camrow{display:flex;gap:8px;align-items:center;padding:8px 14px;
+          border-top:1px solid var(--line);flex-wrap:wrap}
+  .camrow button{background:#0c4a6e;border:1px solid #0369a1;color:#e0f2fe;
+                 padding:5px 12px;border-radius:6px;cursor:pointer;font-size:12px}
+  .camrow button:hover{background:#0e5a85}
+  .camrow button:disabled{opacity:.45;cursor:default}
+  .camrow span{font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums}
+  /* 日报（T-806）：数字由 SQL 算、模型只写话，所以界面要把两者分开摆 */
+  .repsum{padding:12px 14px 6px;font-size:13.5px;line-height:1.8;color:#dbe7f3}
+  .repmeta{padding:0 14px 12px;font-size:11.5px;color:var(--dim);display:flex;
+           gap:16px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+  .repbtn{background:#0c4a6e;border:1px solid #0369a1;color:#e0f2fe;padding:4px 12px;
+          border-radius:6px;font-size:12px;cursor:pointer;font-weight:400}
+  .repbtn:hover{background:#0e5a85}
+  .repbtn:disabled{opacity:.45;cursor:default}
+</style>
+</head>
+<body>
+<header>
+  <h1>FallCare <span>家庭看护 Agent</span></h1>
+  <span class="pill" id="p-serial">串口：连接中</span>
+  <span class="pill" id="p-ws">实时：断开</span>
+  <span class="pill" id="p-model">模型：—</span>
+  <div class="grow"></div>
+  <span class="pill" id="p-clock">—</span>
+</header>
+
+<main>
+  <section>
+    <div class="tiles">
+      <div class="tile"><b id="k-total">0</b><i>累计事件</i></div>
+      <div class="tile"><b id="k-24h" style="color:var(--acc)">0</b><i>近 24 小时</i></div>
+      <div class="tile"><b id="k-alert" style="color:var(--red)">0</b><i>告警总数</i></div>
+      <div class="tile"><b id="k-rev" style="color:var(--grn)">0</b><i>已复核</i></div>
+    </div>
+
+    <div class="card" style="margin-bottom:14px">
+      <h2>事件类型分布
+        <span class="grow"></span>
+        <span style="color:#4b5b6b;font-weight:400" id="type-sum">—</span>
+      </h2>
+      <div style="padding:10px 14px 12px">
+        <div class="bar" id="bar"></div>
+        <div class="legend" id="legend"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>实时事件流 <span class="grow"></span>
+        <span style="color:#4b5b6b;font-weight:400" id="feed-count">0 条</span></h2>
+      <div class="filters" id="filters">
+        <button class="on" data-f="all">全部</button>
+        <button data-f="fall">跌倒</button>
+        <button data-f="sit">坐下</button>
+        <button data-f="presence">在场</button>
+        <button data-f="noise">噪声</button>
+        <button data-f="confirmed">已确认</button>
+        <button data-f="suspected">疑似</button>
+      </div>
+      <div id="feed"><div class="empty">等待事件……（插上板子，或用 --inject-demo 伪造）</div></div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h2>日报 <span class="grow"></span>
+        <span class="pill" id="rep-pill">—</span>
+        <button class="repbtn" id="btn-report" onclick="genReport()">生成今日（截至现在）</button>
+      </h2>
+      <div class="repsum" id="rep-sum">还没有日报。点右上角生成一份——数字全部由 SQL 算出，模型只负责把这些数字写成话。</div>
+      <div class="repmeta" id="rep-meta"></div>
+    </div>
+  </section>
+
+  <aside>
+    <div class="card" style="margin-bottom:14px">
+      <h2>实时画面 <span class="grow"></span>
+        <span class="pill" id="cam-pill">—</span></h2>
+      <div class="cambox">
+        <img id="cam-img" src="/api/camera/stream" alt="摄像头画面" onerror="camReconnect()">
+        <div id="cam-mask" class="cammask">等待画面……</div>
+      </div>
+      <div class="camrow">
+        <button id="btn-grab" onclick="grabReview()">抓一帧送复核</button>
+        <span id="cam-meta">—</span>
+      </div>
+      <pre id="cam-out" style="display:none;margin:0;border-radius:0;max-height:180px"></pre>
+    </div>
+
+    <div class="card" style="margin-bottom:14px">
+      <h2>事件详情</h2>
+      <div id="detail"><div class="empty">点左侧任意一条事件</div></div>
+    </div>
+    <div class="card">
+      <h2>告警队列 <span class="grow"></span>
+        <button onclick="loadAlerts()" style="background:none;border:0;color:var(--acc);cursor:pointer;font-size:12px">刷新</button>
+      </h2>
+      <div id="alerts"><div class="empty">暂无告警</div></div>
+    </div>
+  </aside>
+</main>
+
+<script>
+const TYPE_COLOR = {fall:'#ef4444', sit:'#3b82f6', presence:'#22c55e', noise:'#64748b'};
+const state = {events:[], filter:'all', sel:null, stats:{}};
+
+/* ---------------- 工具 ---------------- */
+const $ = s => document.querySelector(s);
+const hhmmss = ms => { const d = new Date(ms||Date.now());
+  return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')
+        +':'+String(d.getSeconds()).padStart(2,'0'); };
+const esc = s => String(s==null?'':s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const typeCls = t => ['fall','sit','presence','noise'].includes(t) ? 't-'+t : 't-other';
+
+async function api(path, opt){ const r = await fetch(path, opt);
+  if(!r.ok) throw new Error(await r.text()); return r.json(); }
+
+/* ---------------- 渲染 ---------------- */
+function renderFeed(){
+  const box = $('#feed');
+  const f = state.filter;
+  const list = state.events.filter(e =>
+      f==='all' ? true : (f==='confirmed'||f==='suspected') ? e.stage===f : e.type===f);
+  $('#feed-count').textContent = list.length + ' 条';
+  if(!list.length){ box.innerHTML = '<div class="empty">该筛选下暂无事件</div>'; return; }
+  box.innerHTML = list.slice(0,120).map(e => {
+    const id = e.event_id || e.id;
+    return `<div class="ev ${state.sel===id?'sel':''}" data-id="${id}">
+      <div class="t">${hhmmss(e.ts)}</div>
+      <div>
+        <span class="tag ${typeCls(e.type)}">${esc(e.type||'?')}</span>
+        <span class="st-${esc(e.stage||'info')}">${esc(e.stage||'')}</span>
+        <span class="m"> #${esc(e.track??'-')} · seq ${esc(e.seq??'-')}</span>
+      </div>
+      <div class="sc" style="color:${(e.score||0)>=0.85?'var(--red)':(e.score||0)>=0.6?'var(--yel)':'var(--dim)'}">
+        ${e.score!=null?Number(e.score).toFixed(2):'—'}</div>
+    </div>`;
+  }).join('');
+  box.querySelectorAll('.ev').forEach(el =>
+    el.onclick = () => selectEvent(Number(el.dataset.id)));
+}
+
+function renderStats(s){
+  state.stats = s || {};
+  $('#k-total').textContent = s.events_total ?? 0;
+  $('#k-24h').textContent   = s.events_24h ?? 0;
+  $('#k-alert').textContent = s.alerts_total ?? 0;
+  $('#k-rev').textContent   = s.reviewed ?? 0;
+  const bt = s.by_type || {};
+  const total = Object.values(bt).reduce((a,b)=>a+b,0) || 1;
+  $('#bar').innerHTML = Object.entries(bt).map(([k,v]) =>
+    `<i style="width:${v/total*100}%;background:${TYPE_COLOR[k]||'#a78bfa'}"></i>`).join('');
+  $('#legend').innerHTML = Object.entries(bt).map(([k,v]) =>
+    `<span><s style="background:${TYPE_COLOR[k]||'#a78bfa'}"></s>${esc(k)} ${v}</span>`).join('')
+    || '<span>暂无数据</span>';
+  $('#type-sum').textContent = total>1 ? ('共 '+total+' 条') : '';
+}
+
+async function selectEvent(id){
+  state.sel = id; renderFeed();
+  const box = $('#detail');
+  try{
+    const e = await api('/api/events/'+id);
+    const inv = e.verdict;
+    box.innerHTML = `
+      ${e.thumb_url ? `<img src="${e.thumb_url}?t=${Date.now()}" alt="缩略图">`
+                    : `<div class="empty">这条没有缩略图</div>`}
+      <div class="kv">
+        <b>事件</b><span>#${e.id} · seq ${e.seq}</span>
+        <b>类型</b><span><span class="tag ${typeCls(e.type)}">${esc(e.type)}</span>
+                     <span class="st-${esc(e.stage)}">${esc(e.stage)}</span></span>
+        <b>分数</b><span>${e.score!=null?Number(e.score).toFixed(3):'—'}</span>
+        <b>判据</b><span>p_fall ${e.p_fall??'—'} · 躯干 ${e.trunk_deg??'—'}° ·
+                     下肢伸展 ${e.leg_ext??'—'} · ${e.frames??'—'} 帧</span>
+        <b>时间</b><span>${hhmmss(e.ts)}（收到 ${hhmmss(e.received_at)}）</span>
+        <b>来源</b><span>${esc(e.source)} · 会话 ${e.session_id} · 轨道 ${e.track??'—'}</span>
+      </div>
+      <div class="btns">
+        <button onclick="doReview(${e.id})">视觉复核</button>
+        <button class="ghost" onclick="doTriage(${e.id})">Agent 处置</button>
+      </div>
+      <pre id="out">${inv ? '已有复核：'+esc(JSON.stringify(inv,null,1)) : ''}</pre>`;
+  }catch(err){ box.innerHTML = '<div class="empty">读取失败：'+esc(err.message)+'</div>'; }
+}
+
+async function doReview(id){
+  const out = $('#out'); out.textContent = '模型看图ing……（1~3 秒）';
+  try{ const r = await api('/api/events/'+id+'/review', {method:'POST'});
+    out.textContent = JSON.stringify(r, null, 1);
+    renderStats(await api('/api/stats'));
+  }catch(e){ out.textContent = '复核失败：'+e.message; }
+}
+
+async function doTriage(id){
+  const out = $('#out'); out.textContent = 'Agent 分级中……';
+  try{ const r = await api('/api/agent/triage/'+id);
+    out.textContent = JSON.stringify(r, null, 1);
+  }catch(e){ out.textContent = 'Agent 不可用：'+e.message+'\n（pip install langgraph langchain-openai 后即可）'; }
+  loadAlerts();
+}
+
+async function loadAlerts(){
+  try{
+    const rs = await api('/api/alerts?limit=20');
+    $('#alerts').innerHTML = rs.length ? rs.map(a => `
+      <div class="al">
+        <span class="lv" style="color:${a.level>=2?'var(--red)':a.level===1?'var(--yel)':'var(--dim)'}">
+          ${a.level>=2?'L2 告警':a.level===1?'L1 提醒':'L0 记录'}</span>
+        ${a.rule_id?`<span class="rule" title="${esc(a.rule_why||'')}">${esc(a.rule_id)}</span>`:''}
+        <span style="color:var(--dim);font-size:12px">${esc(a.reason||a.channel)}</span>
+        <span class="acts">
+          ${String(a.channel||'').includes('quiet')?'<span class="tag">静默·未推送</span>':''}
+          ${a.false_alarm?'<span class="tag" style="color:var(--yel)">已标误报</span>':
+            (a.ack_at?'<span class="tag" style="color:var(--grn)">已确认</span>':
+              `<button onclick="ackAlert(${a.id})">确认</button>`)
+            + `<button onclick="falseAlarm(${a.id})">误报</button>`}
+        </span>
+      </div>`).join('') : '<div class="empty">暂无告警</div>';
+  }catch(e){}
+}
+
+async function ackAlert(id){
+  try{ await api('/api/alerts/'+id+'/ack',{method:'POST'}); loadAlerts(); }catch(e){}
+}
+
+/* 误报：告诉系统"你看错了"，它会在配置窗口内不再拿同类事烦你。
+   这不是"关掉告警"，是让系统学了这一次。 */
+async function falseAlarm(id){
+  try{
+    const r = await api('/api/alerts/'+id+'/false-alarm?note=看板手动标记',{method:'POST'});
+    loadAlerts();
+    const out = $('#out');
+    if(out) out.textContent = '已标误报：alert#'+id+'\n该轨道 '+Math.round((r.suppress_s||600)/60)+
+      ' 分钟内同类告警不再推送\n（高置信度确认跌倒不受此限制）';
+  }catch(e){}
+}
+
+/* ---------------- WebSocket ---------------- */
+let ws, retry = 0;
+function connect(){
+  ws = new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');
+  ws.onopen = () => { retry = 0; $('#p-ws').className='pill ok'; $('#p-ws').textContent='实时：在线'; };
+  ws.onclose = () => { $('#p-ws').className='pill bad'; $('#p-ws').textContent='实时：断开';
+    retry++; setTimeout(connect, Math.min(8000, 600*retry)); };
+  ws.onmessage = ev => {
+    let m; try{ m = JSON.parse(ev.data); }catch(_){ return; }
+    if(m.kind==='hello'){ renderStats(m.data.stats);
+      (m.data.recent||[]).reverse().forEach(x => pushEvent(x.data)); renderFeed(); }
+    else if(m.kind==='event'){ pushEvent(m.data); renderFeed(); }
+    else if(m.kind==='stats'){ renderStats(m.data); }
+    else if(m.kind==='verdict'){ if(state.sel){
+      const e = state.events.find(x => (x.event_id||x.id)===m.data.event_id);
+      if(e) e.reviewed = true; } }
+    else if(m.kind==='alert_ack'){ loadAlerts(); }
+    else if(m.kind==='alert_false_alarm'){ loadAlerts(); }
+  };
+}
+function pushEvent(e){
+  const id = e.event_id || e.id;
+  if(state.events.some(x => (x.event_id||x.id)===id)) return;
+  state.events.unshift(e);
+  if(state.events.length > 400) state.events.pop();
+}
+
+/* ---------------- 启动 ---------------- */
+$('#filters').onclick = e => {
+  if(e.target.tagName!=='BUTTON') return;
+  document.querySelectorAll('#filters button').forEach(b=>b.classList.remove('on'));
+  e.target.classList.add('on');
+  state.filter = e.target.dataset.f;
+  renderFeed();
+};
+
+/* ---------------- 摄像头 ---------------- */
+let camRetry = null;
+function camReconnect(){
+  // MJPEG 是一条长连接，服务重启就断了。不重连的话这格永远黑着，
+  // 而用户只会以为"摄像头坏了"，看不出其实是网页没重新连上。
+  clearTimeout(camRetry);
+  camRetry = setTimeout(()=>{
+    const img = $('#cam-img');
+    img.src = '/api/camera/stream?t=' + Date.now();
+  }, 1500);
+}
+
+async function loadCam(){
+  const pill = $('#cam-pill'), mask = $('#cam-mask'), meta = $('#cam-meta');
+  try{
+    const d = await api('/api/camera/status');
+    if(!d.enabled){
+      pill.className = 'pill'; pill.textContent = '未启用';
+      mask.style.display = 'flex';
+      mask.textContent = '摄像头未启用（FALLCARE_CAMERA=0）';
+      meta.textContent = '—';
+      return;
+    }
+    if(d.live){
+      pill.className = 'pill ok';
+      pill.textContent = '画面 ' + (d.fps||0).toFixed(1) + ' fps';
+      mask.style.display = 'none';
+      meta.textContent = (d.latest_bytes/1024).toFixed(1) + ' KB/帧 · 丢 '
+        + d.seq_gaps + ' 帧 · seq ' + d.latest_seq;
+    }else{
+      pill.className = 'pill bad';
+      pill.textContent = '画面已断';
+      mask.style.display = 'flex';
+      mask.textContent = '画面已断（'
+        + (d.age_s!=null ? d.age_s.toFixed(1)+' 秒无新帧' : '从未收到帧') + '）';
+      meta.textContent = '板子在推流吗？';
+    }
+  }catch(e){
+    pill.className = 'pill bad'; pill.textContent = '不可用';
+    mask.style.display = 'flex'; mask.textContent = '读不到摄像头状态：' + e.message;
+  }finally{
+    clearTimeout(loadCam._t);
+    loadCam._t = setTimeout(loadCam, 2000);
+  }
+}
+
+async function grabReview(){
+  const btn = $('#btn-grab'), out = $('#cam-out');
+  const old = btn.textContent;
+  btn.disabled = true; btn.textContent = '抓拍中…';
+  out.style.display = 'block';
+  out.textContent = '正在让板子抓一张高清图……';
+  try{
+    const d = await api('/api/camera/grab?review_it=true', {method:'POST'});
+    if(d.review){
+      out.textContent = '【复核】' + (d.review.verdict || '?')
+        + '  置信 ' + (d.review.confidence!=null ? Number(d.review.confidence).toFixed(2) : '—')
+        + '  ' + (d.review.reason || '')
+        + '  （' + (d.review.latency_ms||0) + ' ms）\n\n'
+        + JSON.stringify(d, null, 1);
+    }else{
+      out.textContent = JSON.stringify(d, null, 1);
+    }
+  }catch(e){
+    out.textContent = '抓拍失败：' + e.message;
+  }finally{
+    btn.disabled = false; btn.textContent = old;
+  }
+}
+
+// ---------------- 日报（T-806） ----------------
+// 界面上刻意把「模型写的字」和「SQL 算的数」分开摆：上面一段话，下面一排硬指标。
+// 老师说"这个数字怎么来的"时，下面那排就是答案。
+function renderReport(d){
+  const p = $('#rep-pill');
+  const v = d.verify || '';
+  if(v === 'ok'){ p.textContent = '数字已核对'; p.className = 'pill ok'; }
+  else if(v.startsWith('template')){ p.textContent = '模板兜底'; p.className = 'pill'; }
+  else { p.textContent = v || '—'; p.className = 'pill'; }
+
+  $('#rep-sum').textContent = d.summary || '（空）';
+
+  const m = d.metrics || {}, ev = m.events || {}, al = m.alerts || {},
+        rv = m.review || {}, dv = m.delivery || {}, rs = m.response || {};
+  const cell = (k, v) => '<span>' + k + ' <b>' + esc(v == null ? '—' : v) + '</b></span>';
+  $('#rep-meta').innerHTML =
+      cell('区间', d.label)
+    + cell('事件', ev.total)
+    + cell('告警', al.total)
+    + cell('二级', al.level2)
+    + cell('误报', al.false_alarms)
+    + cell('确认率', al.total ? Math.round((rs.ack_rate || 0) * 100) + '%' : '—')
+    + cell('通知', dv.sent)
+    + cell('复核', rv.count)
+    + cell('模型', d.model || '未用');
+}
+
+async function loadReport(){
+  try{
+    renderReport(await api('/api/reports/latest?period=day'));
+  }catch(e){
+    // 404 = 还没生成过，这是正常状态，不是错误
+    $('#rep-pill').textContent = '尚未生成';
+    $('#rep-pill').className = 'pill';
+  }
+}
+
+async function genReport(){
+  const btn = $('#btn-report'), old = btn.textContent;
+  btn.disabled = true; btn.textContent = '生成中…';
+  // 手动生成用「今天」：定时任务管的是完整的前一天，演示时想看的是此刻累计
+  const t = new Date();
+  const ds = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0')
+           + '-' + String(t.getDate()).padStart(2, '0');
+  try{
+    renderReport(await api('/api/reports/generate?period=day&date=' + ds + '&force=true',
+                           {method:'POST'}));
+  }catch(e){
+    $('#rep-sum').textContent = '生成失败：' + e.message;
+  }finally{
+    btn.disabled = false; btn.textContent = old;
+  }
+}
+
+async function boot(){
+  setInterval(()=>$('#p-clock').textContent = new Date().toLocaleTimeString('zh-CN'), 1000);
+  try{
+    const h = await api('/api/health');
+    const st = h.serial.state;
+    $('#p-serial').className = 'pill ' + (st==='connected'?'ok':st==='disabled'?'':'bad');
+    $('#p-serial').textContent = '串口：' + ({connected:'已连接',connecting:'连接中',
+      error:'异常',idle:'空闲',disabled:'未启用'}[st] || st);
+    const c = await api('/api/config');
+    $('#p-model').textContent = '模型：' + c.model;
+  }catch(e){}
+  try{ renderStats(await api('/api/stats')); }catch(e){}
+  try{
+    const rs = await api('/api/events?limit=60');
+    state.events = rs.map(r => ({...r, event_id:r.id}));
+    renderFeed();
+  }catch(e){}
+  loadAlerts();
+  connect();
+  loadCam();
+  loadReport();
+  setInterval(async ()=>{ try{ renderStats(await api('/api/stats')); }catch(e){} }, 15000);
+}
+boot();
+</script>
+</body>
+</html>

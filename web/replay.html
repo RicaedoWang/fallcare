@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>FallCare · 事件回放</title>
+<style>
+  :root{
+    --bg:#f4f5f7; --ink:#1f2937; --mut:#9ca3af; --line:#e8eaee;
+    --red:#dc2626; --orange:#ea580c; --yellow:#ca8a04; --green:#15803d;
+    --dark:#111827;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{
+    margin:0;background:#e9ebee;color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    font-size:15px;line-height:1.6;
+  }
+  /* 手机壳：汇报投屏时一眼看出这是手机界面，不是后台管理页 */
+  .phone{
+    max-width:420px;margin:0 auto;background:var(--bg);
+    min-height:100vh;box-shadow:0 0 0 1px rgba(0,0,0,.06),0 12px 40px rgba(17,24,39,.12);
+    display:flex;flex-direction:column;
+  }
+  .nav{
+    background:var(--dark);color:#fff;padding:12px 16px;
+    display:flex;align-items:center;gap:10px;font-size:16px;font-weight:600;
+    position:sticky;top:0;z-index:20;
+  }
+  .nav .back{opacity:.7;font-weight:400;font-size:20px;line-height:1}
+  .nav .t{flex:1;text-align:center;margin-right:24px}
+
+  .wrap{padding:0 12px 32px}
+
+  /* ---------- 播放器 ---------- */
+  .stage{background:var(--dark);position:relative}
+  .stage-box{position:relative;width:100%;padding-bottom:56.25%;overflow:hidden;background:#0b1220}
+  .fimg{
+    position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;
+    opacity:0;transition:opacity .1s linear;
+  }
+  .fimg.on{opacity:1}
+  /* 时间角标放右上角：左上角被端侧烧进画面的 NORMAL/SUSPECT 标签占着，
+     叠在一起会变成一坨看不懂的白字（第一版就翻在这） */
+  .ts-tag{
+    position:absolute;right:10px;top:10px;padding:3px 9px;border-radius:5px;
+    background:rgba(17,24,39,.82);border:1px solid rgba(255,255,255,.25);
+    color:#fff;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;
+  }
+  .ts-tag.now{border-color:#fca5a5;color:#fecaca}
+  .stage-foot{
+    position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;
+    padding:5px 10px;font-size:11px;color:#d1d5db;font-variant-numeric:tabular-nums;
+    background:linear-gradient(to top,rgba(0,0,0,.55),rgba(0,0,0,0));
+  }
+  .segs{display:flex;gap:4px;padding:10px 12px 3px}
+  .seg{flex:1;height:8px;border-radius:4px;background:rgba(255,255,255,.18);cursor:pointer}
+  .seg:hover{background:rgba(255,255,255,.35)}
+  .seg.on{background:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.28)}
+  .seg.key{background:var(--red)}
+  .seg.key.on{background:#fca5a5}
+  .stage-ctrl{display:flex;gap:9px;padding:7px 12px 0}
+  .ctrl-btn{
+    flex:1;height:38px;line-height:38px;text-align:center;border-radius:6px;
+    background:var(--red);color:#fff;font-size:14px;font-weight:600;cursor:pointer;
+    user-select:none;
+  }
+  .ctrl-btn.ghost{background:transparent;border:1px solid rgba(255,255,255,.28);color:#e5e7eb}
+  .stage-tip{padding:7px 12px 10px;color:var(--mut);font-size:11px;line-height:1.6}
+
+  /* ---------- 卡片 ---------- */
+  .card{background:#fff;border-radius:10px;padding:13px;margin-top:10px;box-shadow:0 1px 2px rgba(17,24,39,.06)}
+  .card-title{font-size:15px;font-weight:600;margin-bottom:3px}
+  .muted{color:var(--mut);font-size:12px}
+  .lv{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:3px}
+  .lv.L3{background:#fee2e2;color:#b91c1c}
+  .lv.L2{background:#ffedd5;color:#c2410c}
+  .lv.L1{background:#fef9c3;color:#a16207}
+  .lv.L0{background:#f3f4f6;color:#6b7280}
+  .kv{display:flex;justify-content:space-between;gap:10px;margin-top:5px;font-size:13px}
+  .kv .k{color:var(--mut);flex:0 0 auto}
+  .kv span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
+  .hr{height:1px;background:var(--line);margin:11px 0}
+  .reason{font-size:17px;font-weight:600;line-height:1.55;margin-top:7px}
+  .live-box{width:100%;display:block;border-radius:6px;background:#111827;min-height:120px}
+  .tag-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+  .tag{font-size:11px;padding:1px 7px;border-radius:999px;background:#f3f4f6;color:#6b7280}
+  .tag.warn{background:#fef3c7;color:#b45309}
+  .tag.bad{background:#fee2e2;color:#b91c1c}
+  .tag.ok{background:#dcfce7;color:#15803d}
+
+  .picker{display:flex;gap:6px;padding:10px 12px 0;overflow-x:auto}
+  .pk{
+    flex:0 0 auto;font-size:12px;padding:3px 9px;border-radius:999px;background:#fff;
+    border:1px solid var(--line);color:#4b5563;cursor:pointer;white-space:nowrap;
+  }
+  .pk.on{background:var(--dark);color:#fff;border-color:var(--dark)}
+  .err{padding:40px 16px;text-align:center;color:var(--mut)}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="nav"><span class="back">‹</span><span class="t">告警详情</span><a href="live.html" style="color:#fff;text-decoration:none;font-size:12px;opacity:.8;border:1px solid rgba(255,255,255,.3);padding:3px 8px;border-radius:6px">看实时</a></div>
+
+  <div class="picker" id="picker"></div>
+
+  <div id="main"><div class="err">加载中…</div></div>
+</div>
+
+<script>
+const API = location.origin;
+const $ = (id) => document.getElementById(id);
+
+let S = {
+  eventId: null,
+  frames: [],      // [{url, ts, label, key}]
+  cur: 0,
+  playing: false,
+  timer: null,
+  span: 2.0,
+  event: null,
+  alert: null
+};
+
+function fmtTime(ms){
+  if(!ms) return '—';
+  const d = new Date(Number(ms)), p = v => v<10?'0'+v:''+v;
+  return p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds());
+}
+
+function lvMeta(n){
+  n = Number(n)||0;
+  if(n>=3) return {k:'L3',t:'紧急'};
+  if(n===2) return {k:'L2',t:'重要'};
+  if(n===1) return {k:'L1',t:'关注'};
+  return {k:'L0',t:'记录'};
+}
+
+async function jget(p){
+  const r = await fetch(API+p, {cache:'no-store'});
+  if(!r.ok) throw new Error('HTTP '+r.status);
+  return r.json();
+}
+
+/* ---------- 帧序列 ---------- */
+function buildFrames(ev){
+  const urls = (ev && ev.frame_urls) || [];
+  if(!urls.length) return [];
+  let ts = ev.frames_ts;
+  if(typeof ts === 'string'){ try{ ts = JSON.parse(ts); }catch(e){ ts = null; } }
+  if(!Array.isArray(ts) || ts.length !== urls.length) ts = null;
+
+  let keyIdx = -1;
+  if(ev.thumb_path){
+    const m = /_(\d+)\.jpg$/i.exec(ev.thumb_path);
+    if(m) keyIdx = Number(m[1]);
+  }
+  const mid = Math.floor(urls.length/2);
+  const bust = Date.now();
+  S.span = ts ? Math.max(Math.abs(ts[0]), Math.abs(ts[ts.length-1])) : 2.0;
+
+  return urls.map((u,i)=>{
+    const t = ts ? Number(ts[i]) : (i-mid)*0.3;
+    return {
+      url: API + '/api/events/' + ev.id + '/frame/' + i + '?t=' + bust,
+      ts: t,
+      label: (t>0?'+':'') + t.toFixed(1) + 's',
+      key: i === keyIdx
+    };
+  });
+}
+
+/* ---------- 渲染 ---------- */
+function render(){
+  const ev = S.event, a = S.alert;
+  const lv = lvMeta(a ? a.level : 0);
+  const hasF = S.frames.length > 0;
+
+  let html = '';
+
+  if(hasF){
+    html += '<div class="stage"><div class="stage-box">';
+    S.frames.forEach((f,i)=>{
+      html += '<img class="fimg'+(i===S.cur?' on':'')+'" data-i="'+i+'" src="'+f.url+'" alt="帧'+i+'">';
+    });
+    html += '<div class="ts-tag'+(S.frames[S.cur].ts>0?' now':'')+'" id="tstag">'+S.frames[S.cur].label+'</div>';
+    html += '<div class="stage-foot"><span id="cnt">'+(S.cur+1)+' / '+S.frames.length+'</span>'
+          + '<span id="pst">'+(S.playing?'回放中':'已暂停')+'</span></div>';
+    html += '</div>';
+    html += '<div class="segs">';
+    S.frames.forEach((f,i)=>{
+      html += '<div class="seg'+(i===S.cur?' on':'')+(f.key?' key':'')+'" data-seg="'+i+'"></div>';
+    });
+    html += '</div>';
+    html += '<div class="stage-ctrl">'
+          + '<div class="ctrl-btn" id="btnPlay">'+(S.playing?'暂停':'播放')+'</div>'
+          + '<div class="ctrl-btn ghost" id="btnFull">全屏</div></div>';
+    html += '<div class="stage-tip">跌倒前后约 '+S.span.toFixed(1)+' 秒 · 连拍 '+S.frames.length
+          + ' 帧（5 fps 连续帧，非视频、无声音）</div>';
+  }
+
+  html += '<div class="wrap">';
+
+  if(a){
+    html += '<div class="card">'
+         + '<div style="display:flex;align-items:center;justify-content:space-between">'
+         + '<span class="lv '+lv.k+'">'+lv.t+'</span><span class="muted">'+fmtTime(a.created_at)+'</span></div>'
+         + '<div class="reason">'+(a.reason||a.rule_why||'（无描述）')+'</div>'
+         + '<div class="hr"></div>'
+         + '<div class="kv"><span class="k">命中规则</span><span>'+(a.rule_id||'—')+'</span></div>'
+         + '<div class="kv"><span class="k">告警状态</span><span>'+(a.false_alarm?'已标记误报':(a.ack_at?'已查看':'待处理'))+'</span></div>'
+         + '</div>';
+  }
+
+  if(ev){
+    const e = ev.ev || {};
+    const whyTxt = {no_box:'框没出来', box_small:'人太小/只进半个身子', lying_no_history:'横着但看不出是不是倒下'}[ev.why] || '';
+    html += '<div class="card"><div class="card-title">端侧判定</div>'
+         + '<div class="tag-row">'
+         + '<span class="tag'+(ev.stage==='confirmed'?' bad':(ev.stage==='suspected'?' warn':''))+'">'
+         + ({confirmed:'确认摔倒',suspected:'疑似摔倒',uncertain:'看不清'}[ev.stage]||ev.stage)+'</span>'
+         + '<span class="tag">躯干角 '+(ev.trunk_deg>=0?ev.trunk_deg+'°':'算不出')+'</span>'
+         + '<span class="tag">框宽高比 '+(e.body_wh!=null?e.body_wh:'—')+'</span>'
+         + '<span class="tag">模型分 '+(ev.p_fall!=null?ev.p_fall:'—')+'</span>'
+         + (ev.why?'<span class="tag warn">'+whyTxt+'</span>':'')
+         + '</div>'
+         + '<div class="kv" style="margin-top:9px"><span class="k">钉帧</span><span>'+(ev.frames_n||0)+' 帧</span></div>'
+         + '<div class="kv"><span class="k">识别对象</span><span>'+(ev.raw_who||'未识别')+'</span></div>'
+         + '</div>';
+  }
+
+  if(ev && ev.verdict){
+    const v = ev.verdict;
+    html += '<div class="card"><div class="card-title">视觉复核</div>'
+         + '<div class="kv"><span class="k">结论</span><span>'+(v.label||v.verdict||'—')+'</span></div>'
+         + '<div class="kv"><span class="k">置信度</span><span>'+(v.score!=null?v.score:'—')+'</span></div>'
+         + (v.reason?'<div class="muted" style="margin-top:7px">理由：'+v.reason+'</div>':'')
+         + '</div>';
+  }
+
+  // 当前实时画面：家属看到"倒下的瞬间"之后，第一反应一定是"现在呢"
+  html += '<div class="card"><div class="card-title">现在</div>'
+       + '<img class="live-box" id="liveImg" src="'+API+'/api/camera/latest.jpg?t='+Date.now()+'" alt="实时画面">'
+       + '<div class="muted" style="margin-top:6px">这是摄像头此刻看到的画面 · 点图刷新</div></div>';
+
+  html += '</div>';
+  $('main').innerHTML = html;
+  bind();
+}
+
+function bind(){
+  document.querySelectorAll('.fimg').forEach(el=>{
+    el.onclick = ()=>openFull(Number(el.dataset.i));
+  });
+  document.querySelectorAll('[data-seg]').forEach(el=>{
+    el.onclick = ()=>seek(Number(el.dataset.seg));
+  });
+  const bp = $('btnPlay'); if(bp) bp.onclick = toggle;
+  const bf = $('btnFull'); if(bf) bf.onclick = ()=>openFull(S.cur);
+  const li = $('liveImg'); if(li) li.onclick = ()=>{ li.src = API+'/api/camera/latest.jpg?t='+Date.now(); };
+}
+
+/* 只改当前帧，不重绘整页——13 张图重绘会闪 */
+function paint(){
+  document.querySelectorAll('.fimg').forEach((el,i)=>{
+    el.classList.toggle('on', i===S.cur);
+  });
+  document.querySelectorAll('[data-seg]').forEach((el,i)=>{
+    el.classList.toggle('on', i===S.cur);
+  });
+  const t = $('tstag'), c = $('cnt'), p = $('pst'), b = $('btnPlay');
+  if(t && S.frames[S.cur]){ t.textContent = S.frames[S.cur].label; t.classList.toggle('now', S.frames[S.cur].ts>0); }
+  if(c) c.textContent = (S.cur+1)+' / '+S.frames.length;
+  if(p) p.textContent = S.playing?'回放中':'已暂停';
+  if(b) b.textContent = S.playing?'暂停':'播放';
+}
+
+function seek(i){
+  if(!S.frames[i]) return;
+  stop(); S.cur = i; paint();
+}
+
+function toggle(){ S.playing ? (stop(), paint()) : play(); }
+
+function play(){
+  if(S.frames.length<2){ return; }
+  stop();
+  S.cur = (S.cur >= S.frames.length-1) ? 0 : S.cur;
+  S.playing = true;
+  paint();
+  step(S.cur);
+}
+
+// 按两帧真实时间差走；夹在 [200,700]ms，太快看不清，太慢像卡住
+function step(i){
+  const f = S.frames;
+  if(i >= f.length-1){ S.playing = false; paint(); return; }
+  const dt = Math.abs((f[i+1].ts - f[i].ts)*1000);
+  const wait = Math.min(700, Math.max(200, dt || 320));
+  S.timer = setTimeout(()=>{
+    S.cur = i+1; paint(); step(i+1);
+  }, wait);
+}
+
+function stop(){
+  if(S.timer){ clearTimeout(S.timer); S.timer = null; }
+  S.playing = false;
+}
+
+// 全屏看帧：把整组帧丢进一个 overlay，左右箭头切，家属可以逐帧抠细节
+function openFull(start){
+  if(!S.frames.length) return;
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;inset:0;background:#000;z-index:99;display:flex;flex-direction:column';
+  const img = document.createElement('img');
+  img.style.cssText = 'flex:1;min-height:0;width:100%;object-fit:contain';
+  const bar = document.createElement('div');
+  bar.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:12px 16px;color:#9ca3af;font-size:13px;background:#111827';
+  let k = (start==null?S.cur:start);
+  const draw = ()=>{ img.src = S.frames[k].url; bar.innerHTML = '<span>‹ 上一帧</span><span>'+S.frames[k].label+' · '+(k+1)+'/'+S.frames.length+'</span><span>下一帧 ›</span>'; };
+  draw();
+  bar.children[0].onclick = ()=>draw(k=Math.max(0,k-1));
+  bar.children[2].onclick = ()=>draw(k=Math.min(S.frames.length-1,k+1));
+  img.onclick = ()=>box.remove();
+  box.appendChild(img); box.appendChild(bar);
+  document.body.appendChild(box);
+}
+
+/* ---------- 启动 ---------- */
+async function boot(){
+  // 事件列表做成顶部小胶囊，按 id 降序，方便对照"上一段测试"和"这一段"
+  try{
+    const evs = await jget('/api/events?limit=12');
+    const list = Array.isArray(evs) ? evs : (evs.items||[]);
+    const pk = $('picker');
+    pk.innerHTML = '<span class="pk'+(getQ('ev')?'':' on')+'" data-ev="">最新</span>' +
+      list.filter(e=>e.frames_n>0).map(e=>
+        '<span class="pk'+(String(e.id)===getQ('ev')?' on':'')+'" data-ev="'+e.id+'">#'+e.id+' '+
+        ({confirmed:'确认',suspected:'疑似',uncertain:'看不清'}[e.stage]||e.stage)+'</span>'
+      ).join('');
+    pk.querySelectorAll('[data-ev]').forEach(el=>{
+      el.onclick = ()=>{ const v = el.dataset.ev; setQ('ev',v); load(v||null); 
+        pk.querySelectorAll('.pk').forEach(x=>x.classList.toggle('on', x===el)); };
+    });
+  }catch(e){}
+
+  load(getQ('ev') || null);
+}
+
+function getQ(k){
+  const m = new RegExp('[?&]'+k+'=([^&]*)').exec(location.search);
+  return m ? decodeURIComponent(m[1]) : '';
+}
+function setQ(k,v){
+  const u = new URL(location.href);
+  v ? u.searchParams.set(k,v) : u.searchParams.delete(k);
+  history.replaceState(null,'',u);
+}
+
+async function load(evId){
+  stop();
+  $('main').innerHTML = '<div class="err">加载中…</div>';
+  try{
+    let ev = null;
+    if(evId){
+      ev = await jget('/api/events/'+evId);
+    }else{
+      const evs = await jget('/api/events?limit=20');
+      const list = Array.isArray(evs) ? evs : (evs.items||[]);
+      // 优先挑有钉帧的，没有钉帧的老事件放不了回放
+      ev = list.find(e=>e.frames_n>0) || list[0];
+      if(ev) ev = await jget('/api/events/'+ev.id);
+    }
+    S.event = ev;
+    S.eventId = ev && ev.id;
+    S.frames = ev ? buildFrames(ev) : [];
+    S.cur = 0;
+    // 找这条事件对应的告警，把等级/理由一起显示
+    try{
+      const al = await jget('/api/alerts?limit=50');
+      const arr = Array.isArray(al)?al:(al.items||[]);
+      S.alert = arr.find(x=>x.event_id===S.eventId) || null;
+    }catch(e){ S.alert = null; }
+    render();
+    if(S.frames.length>1){ setTimeout(play, 350); }
+  }catch(e){
+    $('main').innerHTML = '<div class="err">打不开这条事件<br><span style="font-size:12px">'+e.message+'</span></div>';
+  }
+}
+
+boot();
+</script>
+</body>
+</html>

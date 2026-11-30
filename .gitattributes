@@ -1,0 +1,24 @@
+# 换行符策略
+#
+# 背景：启动全链路.bat / 启动中台.bat 是 GBK 编码 + CRLF 行尾（见 docs/board-recovery.md
+# 与工作记忆里的三条踩坑记录）。一旦被 git 转成 LF，cmd.exe 会按字节偏移读错行，
+# 中文尾巴被当成命令执行。所以 bat 必须显式锁定 CRLF。
+#
+# GBK 内容本身 git 不会做编码转换，只有行尾需要管。
+
+* text=auto
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# 板子侧的 Python 会原样发到 K230D 上跑，不做任何转换
+*.py text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.html text eol=lf
+*.js text eol=lf
+*.css text eol=lf
+
+# 图片按二进制处理，避免 diff 时被当文本读取
+*.jpg binary
+*.png binary
+*.svg text

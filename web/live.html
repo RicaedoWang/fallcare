@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>FallCare · 实时画面</title>
+<style>
+  :root{
+    --bg:#f4f5f7; --ink:#1f2937; --mut:#9ca3af; --line:#e8eaee;
+    --red:#dc2626; --orange:#ea580c; --yellow:#ca8a04; --green:#15803d;
+    --dark:#111827;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{
+    margin:0;background:#e9ebee;color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    font-size:15px;line-height:1.6;
+  }
+  .phone{
+    max-width:420px;margin:0 auto;background:var(--bg);
+    min-height:100vh;box-shadow:0 0 0 1px rgba(0,0,0,.06),0 12px 40px rgba(17,24,39,.12);
+    display:flex;flex-direction:column;
+  }
+  .nav{
+    background:var(--dark);color:#fff;padding:12px 16px;
+    display:flex;align-items:center;gap:10px;font-size:16px;font-weight:600;
+    position:sticky;top:0;z-index:20;
+  }
+  .nav a{color:#fff;text-decoration:none;opacity:.7;font-weight:400;font-size:20px;line-height:1}
+  .nav .t{flex:1;text-align:center;margin-right:24px}
+
+  .wrap{padding:12px 12px 32px}
+  .who{display:flex;align-items:center;gap:8px;padding:0 4px 10px;font-size:13px;color:#4b5563}
+  .dot{width:8px;height:8px;border-radius:50%;background:#9ca3af}
+  .dot.on{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.18)}
+  .dot.off{background:#ef4444}
+
+  /* ---------- 播放区 ---------- */
+  .stage{background:var(--dark);border-radius:12px;overflow:hidden;position:relative}
+  .box{position:relative;width:100%;padding-bottom:56.25%;background:#0b1220}
+  #shot{
+    position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;
+    display:none;
+  }
+  /* 未开启：一块"点我"的深色底。不放灰度图——灰度图会被当成画面卡住 */
+  .off{
+    position:absolute;inset:0;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:8px;cursor:pointer;
+    background:radial-gradient(circle at 50% 35%,#1f2937,#0b1220 70%);
+  }
+  .off .ring{
+    width:64px;height:64px;border-radius:50%;border:2px solid rgba(255,255,255,.55);
+    color:#fff;font-size:26px;line-height:60px;text-align:center;padding-left:4px;
+    transition:transform .15s,border-color .15s;
+  }
+  .off:hover .ring{transform:scale(1.06);border-color:#fff}
+  .off .t1{color:#fff;font-size:16px;font-weight:600;margin-top:4px}
+  .off .t2{color:rgba(255,255,255,.5);font-size:12px}
+
+  /* 姿态标签压在画面左上。端侧也在画面里烧了 NORMAL/FALL，
+     所以这枚标签放左上就等于自己盖自己——挪到左下，避开 */
+  .pbadge{
+    position:absolute;left:10px;bottom:10px;z-index:4;
+    padding:4px 10px;border-radius:8px;background:rgba(17,24,39,.78);
+    border:1px solid rgba(255,255,255,.2);color:#e5e7eb;
+    font-size:12px;font-weight:600;display:none;align-items:center;gap:6px;
+  }
+  .pbadge.show{display:inline-flex}
+  .pbadge.normal{border-color:rgba(34,197,94,.5);color:#86efac}
+  .pbadge.suspected{border-color:rgba(234,179,8,.6);color:#fde047}
+  .pbadge.confirm{border-color:rgba(239,68,68,.7);color:#fca5a5}
+  .pbadge.unknown{border-color:rgba(156,163,175,.4);color:#d1d5db}
+  .pbadge .sub{opacity:.7;font-weight:400}
+
+  .stage-foot{
+    display:flex;justify-content:space-between;align-items:center;
+    padding:8px 12px;font-size:12px;color:#d1d5db;
+    background:#111827;font-variant-numeric:tabular-nums;
+  }
+  .stage-foot .acts{display:flex;gap:8px}
+  .stage-foot button{
+    font:inherit;font-size:12px;padding:3px 10px;border-radius:6px;cursor:pointer;
+    background:transparent;color:#d1d5db;border:1px solid rgba(255,255,255,.25);
+  }
+  .stage-foot button:hover{background:rgba(255,255,255,.08)}
+  .stage-foot button:disabled{opacity:.4;cursor:default}
+  .stage-foot .danger{color:#fca5a5;border-color:rgba(239,68,68,.45)}
+
+  .note{
+    margin-top:10px;padding:12px 14px;border-radius:10px;background:#fff;
+    border:1px solid var(--line);font-size:12px;color:#4b5563;line-height:1.75;
+  }
+  .note b{color:var(--ink)}
+  .note .warn{color:var(--orange)}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="nav">
+    <a href="replay.html" title="返回回放">‹</a>
+    <div class="t">实时画面</div>
+  </div>
+
+  <div class="wrap">
+    <div class="who">
+      <span class="dot" id="dot"></span>
+      <span id="who">王秀兰 · 78 岁 · 独居</span>
+      <span id="onoff" style="margin-left:auto;color:#9ca3af"></span>
+    </div>
+
+    <div class="stage">
+      <div class="box">
+        <img id="shot" alt="实时画面" />
+        <div class="off" id="off">
+          <div class="ring">▶</div>
+          <div class="t1" id="offT1">点开看实时画面</div>
+          <div class="t2" id="offT2">未开启时不推流，点开后约 1 秒出图</div>
+        </div>
+        <div class="pbadge" id="badge"><span id="bdText">等待判定</span></div>
+      </div>
+      <div class="stage-foot">
+        <span id="fpsTxt">— fps</span>
+        <div class="acts">
+          <button id="btnReload" disabled>重连</button>
+          <button id="btnClose" class="danger" disabled>关闭</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="note">
+      <b>这是什么：</b>端侧摄像机当前画面的实时直传，约 5 帧/秒。
+      <span class="warn">不是录像、没有声音</span>，离开页面后画面就不再传输。
+      <br>
+      <b>为什么要点开：</b>没人看的时候板子不推流，省下来的时间用在本地判定上；
+      点开这一下会让板子开始推，关掉约 8 秒后自动停。
+    </div>
+  </div>
+</div>
+
+<script>
+const IMG = '/api/camera/latest.jpg';
+const INTERVAL = 200;          // 200ms ≈ 5 fps，和端侧推流上限对齐
+const STATUS_MS = 700;         // 状态轮询：比画面慢，它只是文字
+
+const shot = document.getElementById('shot');
+const offBox = document.getElementById('off');
+const dot = document.getElementById('dot');
+const badge = document.getElementById('badge');
+const bdText = document.getElementById('bdText');
+const fpsTxt = document.getElementById('fpsTxt');
+const onoff = document.getElementById('onoff');
+const btnReload = document.getElementById('btnReload');
+const btnClose = document.getElementById('btnClose');
+
+let running = false;           // 是否在取图
+let opened = false;            // 家属是否点开过（决定能否重连）
+let loaded = 0, tStart = 0, fails = 0;
+let statusTimer = null;
+
+// 串行驱动：这一张回来了再取下一张。用 setInterval 会在网络抖动时堆请求，
+// 最终呈现的是十几秒前的画面还以为是"实时"，这是最不能接受的假象。
+function tick() {
+  if (!running) return;
+  shot.onload = () => {
+    fails = 0;
+    loaded++;
+    shot.style.display = 'block';
+    offBox.style.display = 'none';
+    const el = (Date.now() - tStart) / 1000;
+    if (el >= 1.5) {
+      fpsTxt.textContent = (loaded / el).toFixed(1) + ' fps';
+    }
+    setTimeout(tick, INTERVAL);
+  };
+  shot.onerror = () => {
+    fails++;
+    // 刚点开时板子还没吐出第一帧，前几次失败是正常的，别急着报错
+    if (fails >= 6) {
+      offBox.style.display = 'flex';
+      document.getElementById('offT1').textContent = '画面暂时取不到';
+      document.getElementById('offT2').textContent = '端侧可能没在推流，点这里重试';
+      shot.style.display = 'none';
+    }
+    setTimeout(tick, Math.min(1200, INTERVAL * Math.max(1, fails)));
+  };
+  shot.src = IMG + '?t=' + Date.now();
+}
+
+function startLoop() {
+  running = true;
+  loaded = 0;
+  tStart = Date.now();
+  fails = 0;
+  fpsTxt.textContent = '— fps';
+  tick();
+}
+
+function stopLoop() {
+  running = false;
+  shot.onload = null;
+  shot.onerror = null;
+  shot.style.display = 'none';
+  fpsTxt.textContent = '— fps';
+}
+
+async function openLive() {
+  if (opened) return;
+  document.getElementById('offT1').textContent = '正在唤醒…';
+  document.getElementById('offT2').textContent = '已通知端侧开始推流';
+  try {
+    // 这个接口会下发 LIVE1 并等首帧。等到了再挂 image，前端不用自己写重试。
+    await fetch('/api/camera/live?on=1&wait=4').then(r => r.json());
+  } catch (e) {
+    document.getElementById('offT1').textContent = '唤醒失败';
+    document.getElementById('offT2').textContent = '后端没响应，点这里重试';
+    return;
+  }
+  opened = true;
+  btnReload.disabled = false;
+  btnClose.disabled = false;
+  onoff.textContent = '推流中';
+  startLoop();
+  startStatus();
+}
+
+function closeLive() {
+  stopLoop();
+  if (statusTimer) { clearInterval(statusTimer); statusTimer = null; }
+  opened = false;
+  btnReload.disabled = true;
+  btnClose.disabled = true;
+  onoff.textContent = '';
+  offBox.style.display = 'flex';
+  document.getElementById('offT1').textContent = '点开看实时画面';
+  document.getElementById('offT2').textContent = '未开启时不推流，点开后约 1 秒出图';
+  badge.className = 'pbadge';
+  // 通知板子停推。真正兜底的是后端 8 秒无请求自动关，杀进程也拦不住它。
+  fetch('/api/camera/live?on=0').catch(() => {});
+}
+
+// 姿态标签。结论来自端侧 HBT 心跳，前端只负责显示，绝不二次推断。
+// age_s 太旧就显示"未知"，不能沿用上一个结论——否则人走了页面还挂着"摔倒"。
+function renderPosture(p) {
+  // 没开实时画面时不显示这枚标签：它压在占位区上会让人以为"已经在看了"，
+  // 而实际上端侧连帧都没在推。
+  if (!opened) {
+    badge.className = 'pbadge';
+    return;
+  }
+  if (!p || p.age_s == null || p.age_s > 20) {
+    badge.className = 'pbadge unknown show';
+    bdText.textContent = '状态未知';
+    return;
+  }
+  const map = {
+    normal: ['normal', '正常'],
+    suspected: ['suspected', '疑似跌倒'],
+    fall: ['confirm', '确认跌倒']
+  };
+  const m = map[p.code] || ['unknown', p.text || '状态未知'];
+  badge.className = 'pbadge ' + m[0] + ' show';
+  bdText.textContent = m[1] + (p.trunk >= 0 ? ' · 躯干 ' + Math.round(p.trunk) + '°' : '');
+}
+
+async function pollStatus() {
+  try {
+    const d = await fetch('/api/camera/status').then(r => r.json());
+    const p = d.posture || null;
+    const hbtFresh = p && p.age_s != null && p.age_s < 20;
+    const online = !!d.live || hbtFresh;
+    dot.className = 'dot' + (online ? ' on' : ' off');
+    document.getElementById('who').textContent =
+      '王秀兰 · 78 岁 · 独居' + (d.stream_on ? ' · 推流中' : '');
+    renderPosture(p);
+  } catch (e) {
+    dot.className = 'dot off';
+    badge.className = 'pbadge unknown show';
+    bdText.textContent = '后端未响应';
+  }
+}
+
+function startStatus() {
+  if (statusTimer) clearInterval(statusTimer);
+  pollStatus();
+  statusTimer = setInterval(pollStatus, STATUS_MS);
+}
+
+offBox.addEventListener('click', openLive);
+btnClose.addEventListener('click', closeLive);
+btnReload.addEventListener('click', () => {
+  // 重连＝重新唤醒 + 重开循环。板子可能自己重启过，LIVE1 得再下一次。
+  stopLoop();
+  opened = false;
+  openLive();
+});
+
+// 关页面/切走时尽量把推流关掉。onpagehide 比 beforeunload 在手机上更可靠。
+window.addEventListener('pagehide', () => {
+  if (opened) fetch('/api/camera/live?on=0', { keepalive: true }).catch(() => {});
+});
+
+startStatus();
+</script>
+</body>
+</html>

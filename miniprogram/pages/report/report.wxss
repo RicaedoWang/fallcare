@@ -1,0 +1,30 @@
+/* 指标网格：3 列 × 2 行 */
+.cell {
+  width: 33.333%;
+  text-align: center;
+  padding: 26rpx 8rpx;
+  box-sizing: border-box;
+}
+
+.cell-num {
+  font-size: 42rpx;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  color: #1f2937;
+}
+
+.cell-label {
+  font-size: 22rpx;
+  color: #9ca3af;
+  margin-top: 4rpx;
+}
+
+/* 总结正文：宁可大一点、松一点，家属在手机上看不费眼 */
+.summary {
+  font-size: 29rpx;
+  line-height: 1.85;
+  color: #374151;
+  margin-top: 12rpx;
+  white-space: pre-wrap;
+}

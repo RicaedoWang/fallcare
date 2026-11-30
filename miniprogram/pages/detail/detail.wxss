@@ -1,0 +1,121 @@
+/* 详情页 · 帧回放器
+   为什么不用 video 组件：端侧钉的是 13 张独立 JPEG，不是 mp4。
+   硬拼成视频要本地转码，家属端没必要，而且会让人误以为是录像。
+   这里用 13 个 image 叠在一起、只让当前那张 opacity=1 —— 图早就在本地缓存里，
+   切帧是纯样式切换，没有网络延迟，不会闪白。 */
+
+.stage {
+  background: #111827;
+}
+
+.stage-box {
+  position: relative;
+  width: 100%;
+  padding-bottom: 56.25%;      /* 640×360，和端侧 chn0 出图比例一致 */
+  overflow: hidden;
+  background: #0b1220;
+}
+
+.fimg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.10s linear;
+}
+
+.fimg.on {
+  opacity: 1;
+}
+
+/* 时间角标放右上角：左上角被端侧烧进画面的 NORMAL/SUSPECT 标签占着，
+   两坨白字叠在一起就谁也读不出来（网页版第一版就翻在这） */
+.ts-tag {
+  position: absolute;
+  right: 20rpx;
+  top: 20rpx;
+  padding: 6rpx 18rpx;
+  border-radius: 10rpx;
+  background: rgba(17, 24, 39, 0.78);
+  border: 2rpx solid rgba(255, 255, 255, 0.25);
+  color: #fff;
+  font-size: 26rpx;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 1rpx;
+}
+
+.stage-foot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: space-between;
+  padding: 10rpx 20rpx;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0));
+  color: #d1d5db;
+  font-size: 22rpx;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 时间条：一格一帧 */
+.segs {
+  display: flex;
+  gap: 8rpx;
+  padding: 20rpx 24rpx 6rpx;
+}
+
+.seg {
+  flex: 1;
+  height: 16rpx;
+  border-radius: 8rpx;
+  background: rgba(255, 255, 255, 0.20);
+}
+
+.seg.on {
+  background: #fff;
+  box-shadow: 0 0 0 3rpx rgba(255, 255, 255, 0.26);
+}
+
+/* 端侧抓拍的那一张（就是 thumb），单独标红，方便和"第一眼看到的图"对上 */
+.seg.key {
+  background: #dc2626;
+}
+
+.seg.key.on {
+  background: #fca5a5;
+}
+
+.stage-ctrl {
+  display: flex;
+  gap: 18rpx;
+  padding: 14rpx 24rpx 0;
+}
+
+.ctrl-btn {
+  flex: 1;
+  height: 76rpx;
+  line-height: 76rpx;
+  text-align: center;
+  border-radius: 12rpx;
+  background: #dc2626;
+  color: #fff;
+  font-size: 28rpx;
+  font-weight: 600;
+}
+
+.ctrl-btn.ghost {
+  background: transparent;
+  border: 2rpx solid rgba(255, 255, 255, 0.28);
+  color: #e5e7eb;
+}
+
+.stage-tip {
+  padding: 14rpx 24rpx 20rpx;
+  color: #9ca3af;
+  font-size: 22rpx;
+  line-height: 1.6;
+}

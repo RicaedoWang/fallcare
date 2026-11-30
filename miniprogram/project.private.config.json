@@ -1,0 +1,23 @@
+{
+  "description": "本机开发者配置，会覆盖 project.config.json 里的同名项。urlCheck:false 是演示必需——请求打的是局域网 http。",
+  "projectname": "fallcare-family",
+  "setting": {
+    "urlCheck": false,
+    "compileHotReLoad": true,
+    "coverView": false,
+    "lazyloadPlaceholderEnable": false,
+    "skylineRenderEnable": false,
+    "preloadBackgroundData": false,
+    "autoAudits": false,
+    "useApiHook": true,
+    "showShadowRootInWxmlPanel": false,
+    "useStaticServer": false,
+    "useLanDebug": false,
+    "showES6CompileOption": false,
+    "checkInvalidKey": true,
+    "ignoreDevUnusedFiles": false,
+    "bigPackageSizeSupport": true
+  },
+  "libVersion": "3.18.0",
+  "condition": {}
+}

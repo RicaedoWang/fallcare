@@ -1,0 +1,61 @@
+# ============================================================
+# FallCare — 版本库排除规则
+# 原则：代码 / 配置 / 文档 / 评测集入库
+#       密钥、家属 PII、运行时产物、大文件不入库
+# ============================================================
+
+# ---------- 密钥与隐私：绝不入库 ----------
+.env
+data/contacts.json
+
+# ---------- data/：只放行配置与评测集 ----------
+# 必须写 data/*（而不是 data/）。写成 data/ 会让整个目录被排除，
+# 后面的 ! 白名单全部失效——git 不会递归进入被忽略的目录去找例外。
+data/*
+# 白名单：缺这些，clone 下来规则表读不到、联系人剧本读不到，起不来
+!data/risk_rules.json
+!data/playbooks.json
+!data/profile.example.json
+!data/fusion_eval_80.csv
+
+# 运行时产物（显式列出，便于阅读；实际已被上面的 data/* 覆盖）
+data/thumbs/
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/board_backup/
+data/mtp/
+data/_apitest/
+data/_replayimg/
+data/_resilience/
+data/_smoke/
+data/_smoke_bad/
+
+# ---------- 日志 ----------
+logs/
+*.log
+
+# ---------- 顶层调试残留 ----------
+# _api_now.log / _kpd.jpg / _dump.txt / _posture.log 等 55 项，均为排查过程的抓包与截图
+/_*
+
+# ---------- 厂商资料：版权归正点原子，且体积 2.4 MB ----------
+refs/board/hw/
+
+# ---------- 与看护系统无关的个人材料 ----------
+# 生成面试逐字稿 / 简历的一次性脚本，含本地绝对路径、真实姓名与 wxid。
+# 别人 clone 下来没有任何用途，本地保留即可。
+tools/build_fallcare_script.py
+tools/build_resume_v3.py
+
+# ---------- Python ----------
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# ---------- 编辑器 / 系统 ----------
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

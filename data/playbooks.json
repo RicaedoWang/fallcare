@@ -1,0 +1,67 @@
+{
+  "_comment": "预案库。match_type/match_stage 里 * 表示通配；min_level 是最低适用等级。template 里的占位符由 dispatch.render() 填充。",
+  "playbooks": [
+    {
+      "id": "fall_confirmed_high",
+      "name": "确认跌倒·高置信度",
+      "match_type": "fall",
+      "match_stage": "confirmed",
+      "min_level": 2,
+      "steps": [
+        "立即拨住户电话，无人接听按预案继续",
+        "打开看板确认最新画面，排除误报",
+        "同步通知同住人员上门查看",
+        "5 分钟内未取得联系，升级通知子女",
+        "记录处置时间点，进入日报"
+      ],
+      "recipients": ["livein", "child", "village"],
+      "escalate_after_s": 90,
+      "ack_window_s": 300,
+      "template": "【FallCare 告警】{level_name}\n住户：{name}（{age}，{alone}）\n时间：{time}\n判定：{type_cn} · 置信度 {score}\n判据：{criteria}\n建议：{action}\n说明：{reason}\n查看画面：{link}"
+    },
+    {
+      "id": "fall_suspected",
+      "name": "疑似跌倒·待确认",
+      "match_type": "fall",
+      "match_stage": "suspected",
+      "min_level": 1,
+      "steps": [
+        "调视觉复核确认是否为真跌倒",
+        "复核不确认则持续观察 5 分钟",
+        "确认后再升级为告警流程"
+      ],
+      "recipients": ["child"],
+      "escalate_after_s": 180,
+      "ack_window_s": 600,
+      "template": "【FallCare 提醒】{level_name}\n住户：{name}（{age}，{alone}）\n时间：{time}\n判定：{type_cn} · 置信度 {score}（未确认）\n判据：{criteria}\n建议：{action}\n说明：{reason}\n查看画面：{link}"
+    },
+    {
+      "id": "still_long",
+      "name": "久卧/久坐不动提醒",
+      "match_type": "still",
+      "match_stage": "*",
+      "min_level": 1,
+      "steps": [
+        "确认住户当前是否在休息",
+        "超过 2 小时无位移则电话询问",
+        "无人应答升级子女"
+      ],
+      "recipients": ["child"],
+      "escalate_after_s": 300,
+      "ack_window_s": 900,
+      "template": "【FallCare 提醒】{level_name}\n住户：{name}（{age}，{alone}）\n时间：{time}\n判定：{type_cn}\n建议：{action}\n说明：{reason}"
+    },
+    {
+      "id": "generic_alert",
+      "name": "通用兜底",
+      "match_type": "*",
+      "match_stage": "*",
+      "min_level": 1,
+      "steps": ["查看看板确认情况", "必要时联系住户"],
+      "recipients": ["child"],
+      "escalate_after_s": 300,
+      "ack_window_s": 900,
+      "template": "【FallCare 事件】{level_name}\n住户：{name}\n时间：{time}\n判定：{type_cn} · {score}\n建议：{action}\n说明：{reason}\n查看画面：{link}"
+    }
+  ]
+}

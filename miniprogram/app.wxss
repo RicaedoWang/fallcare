@@ -1,0 +1,300 @@
+/* FallCare 家属端 · 全局样式
+   配色按告警等级：L3 红 / L2 橙 / L1 黄 / L0 灰。
+   家属看的是「我妈现在有没有事」，所以正文一律不小于 28rpx。 */
+
+page {
+  background: #f4f5f7;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  color: #1f2937;
+  font-size: 28rpx;
+  line-height: 1.6;
+}
+
+.wrap {
+  padding: 0 24rpx 40rpx;
+}
+
+/* 顶部深色区：老人信息 + 摄像机状态 */
+.hero {
+  background: linear-gradient(160deg, #1f2937 0%, #374151 100%);
+  padding: 32rpx 28rpx 44rpx;
+  color: #fff;
+}
+
+.hero-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.hero-name {
+  font-size: 40rpx;
+  font-weight: 600;
+  letter-spacing: 1rpx;
+}
+
+.hero-tags {
+  margin-top: 8rpx;
+  display: flex;
+  gap: 12rpx;
+}
+
+.hero-tag {
+  font-size: 22rpx;
+  padding: 3rpx 14rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.14);
+  color: #e5e7eb;
+}
+
+/* 摄像机状态灯 */
+.cam {
+  display: flex;
+  align-items: center;
+  font-size: 22rpx;
+  color: #d1d5db;
+}
+
+.dot {
+  width: 14rpx;
+  height: 14rpx;
+  border-radius: 50%;
+  margin-right: 10rpx;
+  background: #6b7280;
+}
+
+.dot.on {
+  background: #22c55e;
+  box-shadow: 0 0 0 6rpx rgba(34, 197, 94, 0.18);
+}
+
+.dot.off {
+  background: #ef4444;
+  box-shadow: 0 0 0 6rpx rgba(239, 68, 68, 0.18);
+}
+
+/* 卡片 */
+.card {
+  background: #fff;
+  border-radius: 20rpx;
+  padding: 26rpx;
+  margin-top: 20rpx;
+  box-shadow: 0 1rpx 4rpx rgba(17, 24, 39, 0.06);
+}
+
+.card-title {
+  font-size: 30rpx;
+  font-weight: 600;
+  margin-bottom: 6rpx;
+}
+
+.muted {
+  color: #9ca3af;
+  font-size: 24rpx;
+}
+
+/* 统计三格 */
+.stats {
+  display: flex;
+  background: #fff;
+  border-radius: 20rpx;
+  margin-top: -28rpx;
+  padding: 24rpx 0;
+  box-shadow: 0 2rpx 12rpx rgba(17, 24, 39, 0.08);
+}
+
+.stat {
+  flex: 1;
+  text-align: center;
+  position: relative;
+}
+
+.stat + .stat::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 12rpx;
+  bottom: 12rpx;
+  width: 1rpx;
+  background: #eef0f3;
+}
+
+.stat-num {
+  font-size: 44rpx;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-label {
+  font-size: 22rpx;
+  color: #9ca3af;
+  margin-top: 4rpx;
+}
+
+/* 告警条目 */
+.alert {
+  display: flex;
+  background: #fff;
+  border-radius: 20rpx;
+  margin-top: 18rpx;
+  overflow: hidden;
+  box-shadow: 0 1rpx 4rpx rgba(17, 24, 39, 0.06);
+}
+
+.alert-bar {
+  width: 8rpx;
+  flex: 0 0 8rpx;
+}
+
+.alert-body {
+  flex: 1;
+  padding: 24rpx 24rpx 22rpx;
+  min-width: 0;
+}
+
+.alert-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.lv {
+  font-size: 22rpx;
+  font-weight: 600;
+  padding: 3rpx 14rpx;
+  border-radius: 6rpx;
+}
+
+.lv.L3 { background: #fee2e2; color: #b91c1c; }
+.lv.L2 { background: #ffedd5; color: #c2410c; }
+.lv.L1 { background: #fef9c3; color: #a16207; }
+.lv.L0 { background: #f3f4f6; color: #6b7280; }
+
+.alert-sum {
+  font-size: 30rpx;
+  line-height: 1.5;
+  margin-top: 12rpx;
+  color: #111827;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.alert-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 14rpx;
+  font-size: 22rpx;
+  color: #9ca3af;
+}
+
+.chip {
+  font-size: 22rpx;
+  padding: 2rpx 12rpx;
+  border-radius: 999rpx;
+  background: #f3f4f6;
+  color: #6b7280;
+}
+
+.chip.ok { background: #dcfce7; color: #15803d; }
+.chip.wait { background: #fef3c7; color: #b45309; }
+.chip.fa { background: #f3f4f6; color: #9ca3af; }
+
+/* 空状态 */
+.empty {
+  text-align: center;
+  padding: 100rpx 40rpx;
+  color: #9ca3af;
+}
+
+.empty-big {
+  font-size: 96rpx;
+  line-height: 1;
+  margin-bottom: 20rpx;
+  opacity: 0.35;
+}
+
+/* 主按钮 */
+.btn {
+  height: 92rpx;
+  line-height: 92rpx;
+  text-align: center;
+  border-radius: 14rpx;
+  font-size: 30rpx;
+  font-weight: 600;
+}
+
+.btn.primary {
+  background: #dc2626;
+  color: #fff;
+}
+
+.btn.ghost {
+  background: #fff;
+  color: #4b5563;
+  border: 1rpx solid #e5e7eb;
+}
+
+.btn.done {
+  background: #f3f4f6;
+  color: #9ca3af;
+}
+
+.row2 {
+  display: flex;
+  gap: 20rpx;
+  margin-top: 24rpx;
+}
+
+.row2 .btn {
+  flex: 1;
+}
+
+/* 分割线 */
+.hr {
+  height: 1rpx;
+  background: #eef0f3;
+  margin: 22rpx 0;
+}
+
+/* 画面上的实时姿态标签：正常 / 疑似摔倒 / 摔倒
+   压在半透明深底上，因为底下是摄像头画面，什么颜色都可能出现。 */
+.cam-wrap {
+  position: relative;
+}
+
+.pbadge {
+  position: absolute;
+  left: 20rpx;
+  top: 20rpx;
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 8rpx 20rpx;
+  border-radius: 14rpx;
+  background: rgba(17, 24, 39, 0.74);
+  border: 2rpx solid #6b7280;
+  color: #9ca3af;
+  font-size: 32rpx;
+  font-weight: 600;
+  letter-spacing: 2rpx;
+  line-height: 1.25;
+}
+
+.pbadge.normal { border-color: #22c55e; color: #4ade80; }
+.pbadge.suspected { border-color: #f59e0b; color: #fbbf24; }
+.pbadge.confirmed {
+  border-color: #ef4444;
+  color: #fff;
+  background: rgba(220, 38, 38, 0.86);
+}
+
+.pbadge-sub {
+  font-size: 22rpx;
+  font-weight: 400;
+  letter-spacing: 0;
+  opacity: 0.75;
+}

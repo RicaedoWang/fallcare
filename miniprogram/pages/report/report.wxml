@@ -1,0 +1,116 @@
+<view wx:if="{{loading}}" class="empty"><view class="muted">加载中…</view></view>
+
+<view wx:elif="{{errMsg}}" class="wrap">
+  <view class="card" style="border-left:6rpx solid #dc2626">
+    <view class="card-title">加载失败</view>
+    <view class="muted" style="margin-top:8rpx">{{errMsg}}</view>
+    <view class="row2"><view class="btn ghost" bindtap="onRetry">重试</view></view>
+  </view>
+</view>
+
+<!-- 还没生成过 -->
+<view wx:elif="{{!report}}" class="wrap">
+  <view class="card" style="text-align:center;padding:60rpx 30rpx;margin-top:60rpx">
+    <view class="empty-big">·</view>
+    <view style="font-size:32rpx;font-weight:600">还没有日报</view>
+    <view class="muted" style="margin-top:12rpx">生成一份看看家里最近一天的情况</view>
+    <view class="muted" style="margin-top:6rpx;font-size:22rpx">日报统计的是已经过完的一天</view>
+    <view class="row2" style="padding:0 40rpx">
+      <view class="btn primary" bindtap="onGenerate">{{generating ? '生成中…' : '生成最近一天日报'}}</view>
+    </view>
+  </view>
+</view>
+
+<block wx:else>
+  <view class="hero">
+    <view class="hero-row">
+      <view>
+        <view class="hero-name" style="font-size:36rpx">{{dayText}}</view>
+        <view class="hero-tags">
+          <view class="hero-tag">{{report.period === 'month' ? '月报' : '日报'}}</view>
+          <view class="hero-tag">{{report.model || '本地模板'}}</view>
+        </view>
+      </view>
+      <view class="chip {{verifyCls}}" style="background:rgba(255,255,255,.16);color:#f3f4f6">
+        {{verifyText}}
+      </view>
+    </view>
+  </view>
+
+  <view class="wrap">
+
+    <!-- 指标网格 -->
+    <view class="card" style="margin-top:-28rpx;padding:6rpx 0">
+      <view style="display:flex;flex-wrap:wrap">
+        <view class="cell">
+          <view class="cell-num">{{m.evTotal}}</view>
+          <view class="cell-label">事件总数</view>
+        </view>
+        <view class="cell">
+          <view class="cell-num" style="color:#dc2626">{{m.alTotal}}</view>
+          <view class="cell-label">告警次数</view>
+        </view>
+        <view class="cell">
+          <view class="cell-num" style="color:#15803d">{{m.ackRate}}%</view>
+          <view class="cell-label">及时确认率</view>
+        </view>
+        <view class="cell">
+          <view class="cell-num">{{m.avgAck}}</view>
+          <view class="cell-label">平均响应（秒）</view>
+        </view>
+        <view class="cell">
+          <view class="cell-num">{{m.delivered}}</view>
+          <view class="cell-label">通知投递</view>
+        </view>
+        <view class="cell">
+          <view class="cell-num" style="color:#9ca3af">{{m.falseAlarms}}</view>
+          <view class="cell-label">误报</view>
+        </view>
+      </view>
+    </view>
+
+    <!-- 总结正文 -->
+    <view class="card">
+      <view class="card-title">今日情况</view>
+      <view wx:if="{{summary}}" class="summary">{{summary}}</view>
+      <view wx:else class="muted" style="margin-top:10rpx">这份日报没有正文</view>
+    </view>
+
+    <!-- 细节补充 -->
+    <view class="card">
+      <view class="card-title">补充</view>
+      <view style="display:flex;justify-content:space-between;margin-top:14rpx">
+        <text class="muted">主要事件类型</text>
+        <text>{{m.mainType}}</text>
+      </view>
+      <view style="display:flex;justify-content:space-between;margin-top:10rpx">
+        <text class="muted">视觉复核次数</text>
+        <text>{{m.reviewed}}</text>
+      </view>
+      <view style="display:flex;justify-content:space-between;margin-top:10rpx">
+        <text class="muted">投递失败</text>
+        <text style="{{m.failed > 0 ? 'color:#dc2626;font-weight:600' : ''}}">{{m.failed}}</text>
+      </view>
+      <view wx:if="{{m.topRule}}" style="display:flex;justify-content:space-between;margin-top:10rpx">
+        <text class="muted">最常触发的规则</text>
+        <text>{{m.topRule.rule_id}} · {{m.topRule.count}} 次</text>
+      </view>
+    </view>
+
+    <!-- 口径说明：这段话是防"这数是不是编的"的护身符 -->
+    <view class="card" style="background:#fafbfc">
+      <view class="muted" style="line-height:1.8;font-size:23rpx">
+        这份报告里每个数字都由数据库直接算出，模型只负责把它们写成通顺的话；
+        写完后系统会逐项比对，出现对不上的数字会退回模板版本，不会把编的数发出去。
+      </view>
+    </view>
+
+    <view class="row2">
+      <view class="btn ghost" bindtap="onGenerate">{{generating ? '生成中…' : '重新生成'}}</view>
+    </view>
+
+    <view class="muted" style="text-align:center;margin-top:26rpx;font-size:22rpx">
+      演示环境 · 数据来自本机 FallCare 中台
+    </view>
+  </view>
+</block>

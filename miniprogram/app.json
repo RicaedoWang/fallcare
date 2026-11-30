@@ -1,0 +1,33 @@
+{
+  "pages": [
+    "pages/alerts/alerts",
+    "pages/report/report",
+    "pages/detail/detail"
+  ],
+  "window": {
+    "backgroundTextStyle": "dark",
+    "navigationBarBackgroundColor": "#1f2937",
+    "navigationBarTitleText": "FallCare 家属端",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#f4f5f7",
+    "enablePullDownRefresh": false
+  },
+  "tabBar": {
+    "color": "#9ca3af",
+    "selectedColor": "#dc2626",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "black",
+    "list": [
+      {
+        "pagePath": "pages/alerts/alerts",
+        "text": "告警"
+      },
+      {
+        "pagePath": "pages/report/report",
+        "text": "日报"
+      }
+    ]
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

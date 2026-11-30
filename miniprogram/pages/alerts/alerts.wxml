@@ -1,0 +1,143 @@
+<!-- 家属端首页：先回答"我妈现在有没有事"，再给细节 -->
+
+<view class="hero">
+  <view class="hero-row">
+    <view>
+      <view class="hero-name">{{viewer.elderName}}</view>
+      <view class="hero-tags">
+        <view class="hero-tag">{{viewer.elderAge}} 岁</view>
+        <view class="hero-tag">{{viewer.elderLive}}</view>
+        <view class="hero-tag">接收人：{{viewer.name}}（{{viewer.relation}}）</view>
+      </view>
+    </view>
+  </view>
+  <view class="cam" style="margin-top:22rpx">
+    <view class="dot {{camOnline ? 'on' : 'off'}}"></view>
+    <text>{{camText}}</text>
+    <text wx:if="{{lastSync}}" style="margin-left:14rpx;opacity:.6">· 更新于 {{lastSync}}</text>
+  </view>
+</view>
+
+<view class="wrap">
+
+  <!-- 三格统计，上浮压住 hero 边沿 -->
+  <view class="stats">
+    <view class="stat">
+      <view class="stat-num" style="color:#dc2626">{{stat.pending}}</view>
+      <view class="stat-label">待处理</view>
+    </view>
+    <view class="stat">
+      <view class="stat-num" style="color:#15803d">{{stat.handled}}</view>
+      <view class="stat-label">已处理</view>
+    </view>
+    <view class="stat">
+      <view class="stat-num">{{stat.total}}</view>
+      <view class="stat-label">近 100 条</view>
+    </view>
+  </view>
+
+  <!-- 连不上后端时给出可执行的排查步骤，别只说"失败" -->
+  <view wx:if="{{errMsg}}" class="card" style="border-left:6rpx solid #dc2626">
+    <view class="card-title">连不上后端</view>
+    <view class="muted" style="margin-top:8rpx">{{errMsg}}</view>
+    <view class="muted" style="margin-top:14rpx">按顺序检查：</view>
+    <view class="muted">1. 电脑上的 API 起来了吗（8787 端口）</view>
+    <view class="muted">2. 手机和电脑是不是同一个 WiFi</view>
+    <view class="muted">3. 开发者工具「详情 → 本地设置」里勾了「不校验合法域名」吗</view>
+    <view class="row2">
+      <view class="btn ghost" bindtap="onRetry">重试</view>
+    </view>
+  </view>
+
+  <!-- 实时画面：默认不推流，点开才让端侧开始推（省的是端侧 150ms/帧的串口开销） -->
+  <view wx:if="{{camOnline}}" class="card cam-wrap" style="padding:0;overflow:hidden">
+
+    <!-- 未开启：一张占位卡，说清楚"点开才推流"这件事 -->
+    <view wx:if="{{!liveOn}}" class="live-off" bindtap="openLive">
+      <view class="live-off-icon">▶</view>
+      <view class="live-off-t">点开看实时画面</view>
+      <view class="live-off-s">未开启时不推流，点开约 1 秒出图</view>
+      <view wx:if="{{liveWaking}}" class="live-off-w">正在唤醒…</view>
+    </view>
+
+    <block wx:else>
+      <!--
+        这个 image 必须常驻，不能 wx:if="{{liveOk}}"。
+        一旦被卸载，bindload 再也不会触发，串行循环就永久停在那儿了。
+        加载失败时它就是一块深色底，靠下面那行文字告诉用户正在重试。
+      -->
+      <image
+        src="{{liveUrl}}?t={{liveKey}}"
+        mode="widthFix"
+        style="width:100%;display:block;background:#111827;min-height:200rpx"
+        bindload="onLiveLoad"
+        binderror="onLiveError" />
+
+      <!-- 状态标签压在画面上。判断来自端侧心跳，不是从这个标签猜的 -->
+      <view class="pbadge {{posture.code}}">
+        <text>{{posture.text}}</text>
+        <text wx:if="{{posture.sub}}" class="pbadge-sub">{{posture.sub}}</text>
+      </view>
+
+      <view style="padding:16rpx 24rpx 20rpx;display:flex;justify-content:space-between;align-items:center">
+        <text class="muted">{{liveOk ? '实时画面 · 端侧直传' : '画面取不到 · 正在重试'}}</text>
+        <view style="display:flex;align-items:center;gap:14rpx">
+          <text class="chip">{{liveFps}} fps</text>
+          <text class="chip" bindtap="closeLive" style="color:#dc2626">关闭</text>
+        </view>
+      </view>
+    </block>
+  </view>
+
+  <!-- 告警列表 -->
+  <view style="display:flex;align-items:baseline;justify-content:space-between;margin:34rpx 4rpx 6rpx">
+    <text style="font-size:32rpx;font-weight:600">告警记录</text>
+    <text class="muted">点开看详情与处置</text>
+  </view>
+
+  <view wx:if="{{loading}}" class="empty">
+    <view class="muted">加载中…</view>
+  </view>
+
+  <view wx:elif="{{alerts.length === 0}}" class="empty">
+    <view class="empty-big">○</view>
+    <view>今天还没有告警</view>
+    <view class="muted" style="margin-top:10rpx">没有消息就是好消息</view>
+  </view>
+
+  <view
+    wx:for="{{alerts}}"
+    wx:key="id"
+    class="alert"
+    data-id="{{item.id}}"
+    bindtap="goDetail"
+    hover-class="alert-hover">
+
+    <view class="alert-bar" style="background:{{item.lvColor}}"></view>
+
+    <view class="alert-body">
+      <view class="alert-top">
+        <view class="lv {{item.lvKey}}">{{item.lvText}}</view>
+        <text class="muted">{{item.timeText}}</text>
+      </view>
+
+      <view class="alert-sum">{{item.reason}}</view>
+
+      <view class="alert-foot">
+        <!-- rule_id 是系统内部的规则溯源（如 R-FALL-HIGH），是给开发者/汇报用的，
+             家属不需要看懂，也不该被这些代码字样干扰。列表页统一不展示，
+             真要看「凭什么判」去详情页的「判定依据」块。 -->
+        <text class="chip {{item.stateCls}}">{{item.stateText}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 演示兜底：没板子也能造一条，别在台上干等 -->
+  <view class="row2" style="margin-top:36rpx">
+    <view class="btn ghost" bindtap="injectTest">注入一条测试告警</view>
+  </view>
+
+  <view class="muted" style="text-align:center;margin-top:26rpx;font-size:22rpx">
+    演示环境 · 数据来自本机 FallCare 中台
+  </view>
+</view>
