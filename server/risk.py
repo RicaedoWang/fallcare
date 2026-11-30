@@ -97,7 +97,8 @@ def _match_stage(rule: dict, ev: dict) -> bool:
     return got in {str(x).lower() for x in want}
 
 
-def _match(rule: dict, ev: dict, profile: dict, verdict: dict | None) -> tuple[bool, str]:
+def _match(rule: dict, ev: dict, profile: dict, verdict: dict | None,
+           ctx: dict | None = None) -> tuple[bool, str]:
     """返回 (是否命中, 不命中的原因)。原因只用于自检，不进生产日志。"""
     t = str(ev.get("type") or "").lower()
     rt = str(rule.get("type") or "*").lower()
@@ -105,6 +106,20 @@ def _match(rule: dict, ev: dict, profile: dict, verdict: dict | None) -> tuple[b
         return False, "type %s≠%s" % (t, rt)
     if not _match_stage(rule, ev):
         return False, "stage 不符"
+
+    # 上下文信号（2026-11-30）：Agent 观察到的、单条事件里没有的事实。
+    # 设计约束：ctx 为 None 时这条分支必须直接不命中，保证「不传 context」的
+    # 所有老调用行为与改造前逐字节一致——回归基线靠这一条守住。
+    if "context" in rule:
+        need = rule["context"]
+        if isinstance(need, str):
+            need = [need]
+        got = {str(s.get("signal") or "").lower()
+               for s in ((ctx or {}).get("signals") or [])
+               if isinstance(s, dict)}
+        missing = [str(n).lower() for n in need if str(n).lower() not in got]
+        if missing:
+            return False, "缺少上下文信号 %s" % ",".join(missing)
 
     score = float(ev.get("score") or 0.0)
     if "min_score" in rule and score < float(rule["min_score"]):
@@ -132,6 +147,17 @@ def _match(rule: dict, ev: dict, profile: dict, verdict: dict | None) -> tuple[b
         min_trunk = float(rule["temporal"].get("min_trunk_deg", 45))
         if trunk < min_trunk:
             return False, "躯干角 %.1f° < %.1f°，未到横躺" % (trunk, min_trunk)
+
+    # 压级门槛（2026-11-30，配合 R-FALL-NOTFALL）：只有当端侧**没有**测得横躺时，
+    # 「视觉复核判非跌倒」才允许把级别压下来。
+    # 注意 trunk 为 None / 负数 时视为"没测到"，**放行**——这正是压级想要的；
+    # 反过来，实测 ≥ 门槛说明人真的横着了，物理证据压倒单帧视觉，不许压。
+    # 与 temporal.min_trunk_deg 是同一门槛的两面，改一个必须改另一个。
+    if "max_trunk_deg" in rule:
+        trunk = ev.get("trunk_deg")
+        if isinstance(trunk, (int, float)) and trunk >= 0 and trunk >= float(rule["max_trunk_deg"]):
+            return False, "躯干角 %.1f° ≥ %.1f°，有实测横躺证据，不许压级" % (
+                float(trunk), float(rule["max_trunk_deg"]))
 
     if rule.get("night") and not is_night(ev):
         return False, "非夜间"
@@ -162,7 +188,7 @@ def _match(rule: dict, ev: dict, profile: dict, verdict: dict | None) -> tuple[b
 
 
 def classify(ev: dict, cfg=None, profile: dict | None = None,
-             verdict: dict | None = None) -> dict:
+             verdict: dict | None = None, context: dict | None = None) -> dict:
     """按规则表定级。永不抛异常——任何问题都退回 L0 + 明确原因。
 
     返回：
@@ -172,6 +198,10 @@ def classify(ev: dict, cfg=None, profile: dict | None = None,
         why         为什么定成这一级（写进 alerts.rule_why）
         playbook    该走哪套预案（dispatch 用它选文案与收件人）
         needs_review 定级前是否必须过一次视觉复核
+
+    context（2026-11-30 新增）：Agent 提出、并经 SQL 复核通过的上下文信号，
+    形如 {"signals": [{"signal": "repeat_fall", ...}], "dropped": [...]}。
+    传 None 时行为与改造前完全一致——老调用点不用改。
     """
     fallback = {
         "level": 0, "rule_id": "R-NONE", "rule_name": "无规则可用",
@@ -187,7 +217,7 @@ def classify(ev: dict, cfg=None, profile: dict | None = None,
         return fallback
 
     for rule in rules:
-        ok, _ = _match(rule, ev, profile or {}, verdict)
+        ok, _ = _match(rule, ev, profile or {}, verdict, context)
         if not ok:
             continue
         lv = int(rule.get("level", 0))
@@ -213,8 +243,16 @@ CASES = [
      {}, None, 2, "R-FALL-HIGH"),
     ("确认跌倒 0.72 + 复核 fall 0.90", {"type": "fall", "stage": "confirmed", "score": 0.72},
      {}, {"verdict": "fall", "confidence": 0.90}, 2, "R-FALL-VISION"),
-    ("确认跌倒 0.72 + 复核 not_fall 0.88", {"type": "fall", "stage": "confirmed", "score": 0.72},
-     {}, {"verdict": "not_fall", "confidence": 0.88}, 2, "R-FALL-HIGH"),
+    # 2026-11-30 期望值修正：新增 R-FALL-NOTFALL 后，复核判 not_fall 且端侧没测得
+    # 横躺的事件按误检处理只提醒（L1），不再因为 score≥0.55 直接 L2。
+    # 这不是降标，是把"让模型压级"换成"规则表压级"——模型给不给 level 都不影响这一条。
+    ("确认跌倒 0.72 + 复核 not_fall 0.88（未测横躺）", {"type": "fall", "stage": "confirmed", "score": 0.72},
+     {}, {"verdict": "not_fall", "confidence": 0.88}, 1, "R-FALL-NOTFALL"),
+    # 同一场景但端侧实测到横躺 76.9° → 物理证据压倒单帧视觉，NOTFALL 被挡，仍走 HIGH
+    ("确认跌倒 0.72 + 复核 not_fall 0.88 + 躯干 76.9°", {"type": "fall", "stage": "confirmed", "score": 0.72,
+     "trunk_deg": 76.9}, {}, {"verdict": "not_fall", "confidence": 0.88}, 2, "R-FALL-HIGH"),
+    ("确认跌倒 0.44 + 复核 not_fall 0.88 + 躯干 -1", {"type": "fall", "stage": "confirmed", "score": 0.44,
+     "trunk_deg": -1.0}, {}, {"verdict": "not_fall", "confidence": 0.88}, 1, "R-FALL-NOTFALL"),
     ("确认跌倒 0.40（低分走复核）", {"type": "fall", "stage": "confirmed", "score": 0.40},
      {}, None, 1, "R-FALL-MID"),
     ("确认跌倒 0.40 + 复核 fall 0.90", {"type": "fall", "stage": "confirmed", "score": 0.40},
@@ -264,7 +302,29 @@ def selftest(cfg=None) -> int:
     if not ok2:
         bad += 1
 
-    total = len(CASES) + 2
+    # 上下文信号（2026-11-30）：跨事件事实由 Agent 提出、经 SQL 复核后传进来。
+    # 这里只验"规则表认不认这个事实"，验的是接线，不是 Agent 的判断力。
+    ctx_ev = {"type": "fall", "stage": "confirmed", "score": 0.40}
+    ctx_cases = [
+        ("上下文 repeat_fall（复核通过）", {"signals": [{"signal": "repeat_fall", "segs": 2}]},
+         2, "R-FALL-REPEAT"),
+        ("上下文为空 dict", {},
+         1, "R-FALL-MID"),
+        ("上下文只有别的信号", {"signals": [{"signal": "scene_lie_on_floor", "trunk_deg": 45.3}]},
+         1, "R-FALL-MID"),
+        ("上下文传 None（老调用）", None,
+         1, "R-FALL-MID"),
+    ]
+    for name, ctx, want_lv, want_id in ctx_cases:
+        got = classify(ctx_ev, cfg=cfg, profile={}, verdict=None, context=ctx)
+        ok = got["level"] == want_lv and got["rule_id"] == want_id
+        print("  [%s] %-34s -> L%d %-20s (期望 L%d %s)"
+              % ("PASS" if ok else "FAIL", name, got["level"], got["rule_id"],
+                 want_lv, want_id))
+        if not ok:
+            bad += 1
+
+    total = len(CASES) + 2 + len(ctx_cases)
     print("\n  合计 %d/%d 通过" % (total - bad, total))
     return 0 if bad == 0 else 1
 

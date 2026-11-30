@@ -61,11 +61,11 @@ REPEAT_WINDOW_S = 600            # 10 分钟窗口
 REPEAT_SEG_GAP_S = 60            # 间隔 > 60s 才算"另一段"，否则是同一次躺地的重复上报
 REPEAT_UPRIGHT_MAX_MS = 120_000  # 两分钟内直立过，用来排除"一直躺着没起来"
 
-# B1 阶段（2026-11-30）：Agent 的 level 仍然生效，这三项只留痕。
-# 为什么先留痕再收权：直接删掉 finalize 的 level 参数，`d["level"] < base`
-# 这条压级分支会永远不成立 —— verdict=not_fall 的 71 条 confirmed 事件
-# 会从 L0/L1 全部锁死在 L2（实测 3 条：L0/L1/L1），等于把"看一眼"变成"发短信"。
-# 所以先把事实收集起来、把基线跑出来，收权放到 B2 与确定性 not_fall 规则一起做。
+# B2 已完成（2026-11-30）：Agent 不再输出 level，级别只由规则表定。
+# 它影响级别的唯一通道是「提出可被 SQL 复现的上下文信号」→ classify(context=) 重跑规则。
+# B1 阶段之所以先留痕不删 level，是因为当时「not_fall 可压级」还挂在模型的输出上：
+# 直接删掉会让 71 条 confirmed+not_fall 从 L0/L1 锁死 L2（实测压级后是 L1）。
+# 那条压级逻辑现在由 R-FALL-NOTFALL 规则承担（确定性、与模型无关），才敢收权。
 
 # 高置信度直通阈值。达到它的 confirmed 跌倒跳过模型直接 L2。
 # 2026-11-16 与端侧量纲对齐：端侧 score 是单帧 falldown 置信度，FALL_STRONG=0.50，
@@ -82,31 +82,26 @@ DEFAULT_PROFILE = {
     "note": "未录入档案（data/profile.json 不存在，以下判断不含健康背景）",
 }
 
-SYSTEM_PROMPT = """你是家庭看护系统的值班长（dispatcher）。端侧摄像头已经给出结构化判据，你的工作不是重新看图判断"倒没倒"，而是决定"要不要惊动人、惊动谁"。
+SYSTEM_PROMPT = """你是家庭看护系统的现场分析员。端侧摄像头（K230D）已经给出结构化判据，
+规则表已经据此定了风险级别。**级别不归你管，你也不许建议级别。**
 
-# 分级标准（必须严格照此定级）
-- L2 告警：确认跌倒且风险高。判据：type=fall 且 stage=confirmed 且 score>=0.85；或 stage=confirmed 且视觉复核 verdict=fall 且 confidence>=0.75；或本人独居高龄且 30 分钟内已出现一次确认跌倒（重复跌倒）。
-- L1 提醒：疑似跌倒、或确认跌倒但分数/复核强度不足、或确认跌倒但 30 分钟内为首次且旁边可能有人。判据：stage=suspected，或 confirmed 但 score<0.85 且复核未确认。
-- L0 记录：非跌倒类事件（sit / presence / noise 等），无论分数多高都只记录。注意 presence 类型的 score 常高达 0.95，它表示"有人在画面里"，绝不能当成跌倒。
+你只做三件规则表和检测器结构上做不到的事：
 
-# 硬性纪律
-1. 必须先看事件，再看近期时间线，再看档案，最后才决定。不要跳步。
-2. 视觉复核（inspect_image）只在「需要区分 fall 与误检」时调用，最多一次。已经有 verdict 的不要重复调。
-3. 必须调用 finalize 收尾，且只调用一次。不调用 finalize 等于没得出结论。
-4. reason 写给家属看，20 字以内，说清"谁、怎么了、要不要紧"，不要写模型术语。
-5. action 写给值班人员看，说明下一步动作（例如"立即电话联系家属并持续观察 5 分钟"）。
-6. 不要臆造档案里没有的信息。档案说 age=null 就不知道年龄，不要替对方编一个。
+1. **看场景**：如果画面里能看到人，判断他/她是躺在地面，还是躺在沙发、床、椅子上。
+   端侧模型只能给出检测框和躯干角度，靠背一遮挡它就算不出角度（trunk=-1），
+   但它说不出"那是一条沙发"。这是你能做而它做不到的。
+2. **看时间线**：查同一条轨道近 10 分钟内是不是已经摔过一次。单条事件里没有这个信息，
+   规则表看不见时间窗。
+3. **写人话**：把判据翻译成家属看得懂的一句话，把"前 3 秒站着、4 秒后倒地、
+   之后 12 秒没动"这种时序叙述出来。规则表只能输出"R-FALL-HIGH 命中"。
 
-# 留痕要求（2026-11-30）
-调用 finalize 时，除 level/action/reason 外，还要填三项事实，供事后核对：
-- signals：从三个白名单值里选（可多选，也可给空列表）——
-  scene_lie_on_floor（端侧实测躯干横躺、人在地面）、
-  scene_lie_on_furniture（复核 not_fall 且端侧没测到横躺、人躺在沙发或床上）、
-  repeat_fall（同轨道 10 分钟内第二次独立跌倒、两分钟内直立过）。
-  写之前必须真的查过 read_history / 看过图，否则会被复核丢弃。
-- scene：画面场景一句话；没图写「无画面」。
-- narrative：证据叙述，50 字内，说清先后。
-这三项**不会因为填了就把级别抬上去**，只用于事后核对与家属话术。
+# 纪律
+1. 先 read_event，再 read_history，再看 read_profile。有图且需要区分真摔与误检时才调 inspect_image，最多一次。
+2. 最后必须调用 assess 收尾，且只调用一次。assess 不收级别参数——你给不出级别。
+3. 你提交的每一条信号都会被数据库独立复核。编造的信号会被丢弃，
+   所以你写"10 分钟内第二次跌倒"之前，务必真的查过 read_history。
+4. 不要臆造档案里没有的信息。age=null 就是不知道年龄，不要替对方编。
+5. reason 给家属看，20 字内；action 给值班人员看；narrative 是证据叙述，50 字内。
 """
 
 
@@ -386,23 +381,22 @@ def _build_tools(conn, cfg_, event: dict, box: dict):
                           ensure_ascii=False)
 
     @tool
-    def finalize(level: int, action: str, reason: str,
-                 signals: Optional[List[str]] = None,
-                 scene: str = "", narrative: str = "") -> str:
-        """给出最终处置。必须且只能调用一次。
+    def assess(signals: Optional[List[str]], scene: str, narrative: str,
+               action: str, reason: str) -> str:
+        """提交调查结果。**不要输出风险级别**——级别由规则表根据你提交的信号决定，
+        你只负责把事实说准。
 
-        level：0=只记录 / 1=提醒 / 2=告警。action 给值班人员看，reason 给家属看（20 字内）。
-
-        另外三项是**留痕事实**，供事后核对，不影响你给出的 level，但会被数据库逐条复核：
-        signals 只能从这三个白名单值里选（可多选，也可给空列表）：
+        signals 只能从三个白名单值里选（可多选，也可以给空列表）：
           scene_lie_on_floor      端侧实测躯干横躺，人在地面
           scene_lie_on_furniture  视觉复核判 not_fall 且端侧没测到横躺，人躺在沙发/床上
           repeat_fall             同一轨道 10 分钟内第二次独立跌倒（两分钟内直立过）
+
         scene：一句话描述画面场景，例如「老人在客厅地板侧卧，旁边有茶几」；没图写「无画面」。
-        narrative：给家属看的证据叙述，50 字内，说清先后，例如「先站着，4 秒后倒地，之后 12 秒没动」。
-        编造的信号会被丢弃，所以写 repeat_fall 之前请真的调过 read_history。"""
-        lv = max(0, min(2, int(level)))
-        box["decision"] = {"level": lv, "action": str(action)[:120], "reason": str(reason)[:60]}
+        narrative：给家属看的证据叙述，50 字内，说清先后。
+        action：给值班人员的下一步动作。
+        reason：给家属看的一句话结论，20 字内。
+
+        上述每个信号都会被数据库独立复核，编造的信号会被丢弃，不会生效。"""
         box["assess"] = {
             "signals": [str(x) for x in (signals or [])][:6],
             "scene": str(scene)[:200],
@@ -410,9 +404,9 @@ def _build_tools(conn, cfg_, event: dict, box: dict):
             "action": str(action)[:120],
             "reason": str(reason)[:60],
         }
-        return "已定级 %s，处置已记录；信号将逐条复核。" % LEVEL_NAME[lv]
+        return "已收到。信号将逐条复核后交规则表定级。"
 
-    return [read_event, read_history, read_profile, inspect_image, finalize]
+    return [read_event, read_history, read_profile, inspect_image, assess]
 
 
 # ==========================================================================
@@ -495,8 +489,10 @@ def _emit_alert(conn, cfg_, ev: dict, level: int, action: str, reason: str,
         # 落 level=0 + channel='none' 的占位记录，不触发投递、不打扰家属。
         cur = conn.execute(
             "INSERT INTO alerts(event_id, level, channel, reason, created_at, "
-            "context_signals, agent_delta) VALUES (?,?,?,?,?,?,?)",
+            "rule_id, rule_why, context_signals, agent_delta) "
+            "VALUES (?,?,?,?,?,?,?,?,?)",
             (ev.get("id"), 0, "none", "L0 只记录，无需告警", db.now_ms(),
+             (rule or {}).get("rule_id"), (rule or {}).get("why"),
              context_signals, agent_delta),
         )
         conn.commit()
@@ -692,19 +688,33 @@ def triage_event(conn, cfg_, event_id: int, use_llm: bool = True,
                                  system_prompt=SYSTEM_PROMPT)
             res = agent.invoke(
                 {"messages": [{"role": "user", "content":
-                               "请处置事件 #%d。先按顺序调查，最后必须调用 finalize。" % event_id}]},
+                               "请处置事件 #%d。先按顺序调查，最后必须调用 assess。" % event_id}]},
                 config={"recursion_limit": 16},
             )
             msgs = res.get("messages", [])
             result["mode"] = "agent"
-            # B1（2026-11-30）：Agent 只提事实，由 _verify_signals 逐条复核。
-            # 本阶段**不改变 level**，只把复核结果带进 result，供 _emit_alert 落库。
+            # B2（2026-11-30）：Agent 只提事实，级别仍由规则表定。复核通过的信号
+            # 作为 context 再跑一次 classify —— 这是 Agent 影响级别的**唯一合法通道**，
+            # 而且它必须能被 SQL 复现。提不出可复核的事实，它对级别就没有任何影响。
             _as = box.get("assess") or {}
             _vf = _verify_signals(conn, ev, _as.get("signals"), box.get("verdict"))
             result["context_claimed"] = _as.get("signals") or []
             result["context_verified"] = _vf
             result["scene"] = _as.get("scene")
             result["narrative"] = _as.get("narrative")
+            if _vf.get("signals"):
+                rk_ctx = risk.classify(ev, cfg=cfg_, profile=profile,
+                                       verdict=box.get("verdict"), context=_vf)
+                if int(rk_ctx.get("level", 0)) > base:
+                    rk = rk_ctx
+                    base = int(rk_ctx["level"])
+                    result.update({"rule_level": base,
+                                   "rule_level_name": LEVEL_NAME[base],
+                                   "rule_id": rk.get("rule_id"),
+                                   "rule_name": rk.get("rule_name"),
+                                   "rule_why": rk.get("why"),
+                                   "needs_review": rk.get("needs_review")})
+                    result["level_raised_by_context"] = rk.get("rule_id")
             result["steps"] = _trace(msgs)
             if msgs:
                 last = msgs[-1]
@@ -721,6 +731,22 @@ def triage_event(conn, cfg_, event_id: int, use_llm: bool = True,
                2: "确认跌倒，请立即联系住户"}
         d = {"level": lv, "action": "规则兜底：" + tpl[lv], "reason": tpl[lv]}
         result["fallback"] = True
+
+    # B2（2026-11-30）：级别用规则表算出来的 base，话术用 Agent 写的。
+    # 「级别不归模型管」不代表把它的文案也扔掉——家属话术本来就是它的合法产出。
+    _as2 = box.get("assess") or {}
+    if _as2.get("reason"):
+        d = {"level": base,
+             "action": _as2.get("action") or d["action"],
+             "reason": _as2.get("reason")}
+        result["copy_from_agent"] = True
+    # ⚠️ 2026-11-30（B2）之后本段**已休眠**：Agent 不再输出 level，
+    # d["level"] 恒等于 base，所以 `d["level"] < base` 永远不成立。
+    # 保留它是因为它还记录着一条重要的历史结论（物理证据压倒单帧视觉），
+    # 而且将来若有人重新让模型输出级别，这里是最后一道防线。
+    # 压级这件事现在由规则表承担：R-FALL-NOTFALL（verdict=not_fall + max_trunk_deg=45）。
+    # 换句话说，「端侧实测横躺时不许压级」这条语义没丢，只是从代码搬进了规则表。
+    #
     # 规则是下限：模型可以上调，但不许「凭空」把 confirmed+高分降成"没事"。
     #
     # 「两者结合」裁决（2026-11-16）：verdict=not_fall（大模型看图说没摔）
@@ -802,9 +828,13 @@ def triage_event(conn, cfg_, event_id: int, use_llm: bool = True,
         _ctx = result.get("context_verified") or {}
         _ctx_json = (json.dumps(_ctx, ensure_ascii=False)
                      if (_ctx.get("signals") or _ctx.get("dropped")) else None)
+        # agent_delta：Agent 对最终级别的影响方向。+1 只有一种来源——
+        # 它提出了经 SQL 复核通过的上下文信号，让规则表自己抬了级。
+        # 这不是"模型抬级"，是"模型提供事实、规则表据此抬级"，两者不能混为一谈。
+        _delta = 1 if result.get("level_raised_by_context") else 0
         aid = _emit_alert(conn, cfg_, ev, d["level"], d["action"], d["reason"],
                           info=info, rule=rk, context_signals=_ctx_json,
-                          agent_delta=0)   # B1 阶段一律 0：不改变级别，只留痕
+                          agent_delta=_delta)
         if aid:
             result["alert_id"] = aid
         for k in ("suppressed", "merged_into", "quiet_deferred", "suppressed_alert_id"):

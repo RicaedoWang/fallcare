@@ -12,7 +12,9 @@
     "min_age": "住户年龄下限；档案里 age 为 null 时此条不匹配（不编数据）",
     "alone_only": "true 表示只对独居住户生效；alone 为 null 时不匹配",
     "needs_review": "true 表示定级前必须过一次视觉复核（T-805 二次确认）",
-    "escalate_after_s": "覆盖预案默认的升级时限（可选）"
+    "escalate_after_s": "覆盖预案默认的升级时限（可选）",
+    "max_trunk_deg": "躯干角上限（不含）。端侧实测≥此值说明人真的横着了，本条不匹配。只给压级规则用，与 temporal.min_trunk_deg 是同一门槛的两面",
+    "context": "要求 Agent 提出、并经 SQL 复核通过的上下文信号名（数组），如 [\"repeat_fall\"]。不传 context 的调用一律不命中"
   },
 
   "rules": [
@@ -26,6 +28,28 @@
       "level": 2,
       "playbook": "fall_high",
       "why": "端侧判 confirmed，视觉复核也判 fall，两条独立证据同向"
+    },
+    {
+      "id": "R-FALL-NOTFALL",
+      "name": "确认跌倒 + 复核判非跌倒（端侧未实测横躺）",
+      "type": "fall",
+      "stage": "confirmed",
+      "verdict": "not_fall",
+      "min_verdict_conf": 0.70,
+      "max_trunk_deg": 45,
+      "level": 1,
+      "playbook": "fall_check",
+      "why": "视觉复核判 not_fall 且端侧没测得躯干横躺（trunk 缺失/为负/<45°），按误检处理只提醒看一眼。端侧实测横躺≥45° 时本条不命中，交 R-FALL-ALONE-ELDER / R-FALL-TEMPORAL 定 L2——物理证据压倒单帧视觉"
+    },
+    {
+      "id": "R-FALL-REPEAT",
+      "name": "短时间内二次跌倒（上下文信号）",
+      "type": "fall",
+      "stage": "confirmed",
+      "context": ["repeat_fall"],
+      "level": 2,
+      "playbook": "fall_high",
+      "why": "同轨道 10 分钟内出现第二个独立跌倒段（段间隔>60s、且本次两分钟内直立过），由 Agent 提出并经 SQL 复核。单条事件里没有这个信息，规则表结构上看不见时间窗"
     },
     {
       "id": "R-FALL-ALONE-ELDER",
