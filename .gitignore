@@ -17,6 +17,10 @@ data/*
 !data/playbooks.json
 !data/profile.example.json
 !data/fusion_eval_80.csv
+# C1 标注结果：只有 event_id / 分数 / 标签，不含任何画面或个人信息的引用，
+# 是 precision 结论的唯一依据，必须进仓库（否则汇报时拿不出证据）。
+# 注意 label_set.json 和 labels_min.csv 不进——它们可以由 build_label_set.py 重生成。
+!data/labels_done.csv
 
 # 运行时产物（显式列出，便于阅读；实际已被上面的 data/* 覆盖）
 data/thumbs/
