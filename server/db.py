@@ -82,7 +82,12 @@ CREATE TABLE IF NOT EXISTS alerts (
     rule_id     TEXT,
     rule_why    TEXT,
     false_alarm INTEGER DEFAULT 0,
-    false_alarm_at INTEGER
+    false_alarm_at INTEGER,
+    -- 上下文信号（2026-11-30）：Agent 提出的、经 SQL 复核通过的事实（JSON）。
+    -- 这是「Agent 到底有没有用」的唯一实证，没有它贡献无法度量。
+    context_signals TEXT,
+    -- Agent 对最终级别的影响：+1 抬级 / -1 压级 / 0 无变化。
+    agent_delta INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_alerts_created ON alerts(created_at);
 -- 注意：false_alarm_at 的索引放在 _migrate() 里建。
@@ -214,6 +219,11 @@ def _migrate(conn) -> None:
         # 同类合并被并进来的事件 id 列表（JSON 数组）。合并时证据画面会切到
         # 最新那条，但旧事件也要能追溯，所以把历史 event_id 都记下来。
         ("merged_events", "TEXT"),
+        # 上下文信号（2026-11-30）：Agent 提出的、经 SQL 复核通过的事实。
+        # 这是「Agent 到底有没有用」的唯一实证——没有它，贡献无法度量。
+        ("context_signals", "TEXT"),
+        # Agent 对最终级别的影响：+1 抬级 / -1 压级 / 0 无变化。
+        ("agent_delta", "INTEGER"),
     ):
         if name not in acols:
             conn.execute("ALTER TABLE alerts ADD COLUMN %s %s" % (name, ddl))
@@ -383,16 +393,23 @@ def get_verdict(conn, event_id: int):
 
 
 def add_alert(conn, event_id: int, level: int, channel: str, reason: str,
-              rule_id: str = None, rule_why: str = None) -> int:
+              rule_id: str = None, rule_why: str = None,
+              context_signals: str = None, agent_delta: int = None) -> int:
     """落一条告警。rule_id / rule_why 是「凭什么定这一级」的溯源，不是装饰：
 
     没有它，汇报时只能说"系统判了 L2"；有它，能说"R-FALL-HIGH 判的，
-    因为 confirmed 且 score 0.96 ≥ 0.85"。老师追问时差的就是这一句。
+    因为 confirmed 且 score 0.96 ≥ 0.55"。老师追问时差的就是这一句。
+
+    context_signals / agent_delta 是「Agent 到底贡献了什么」的实证：
+    前者存经 SQL 复核通过的信号（JSON），后者存它对级别的影响方向。
+    没有这两列，被问「Agent 是不是过度设计」时只能靠嘴说。
     """
     cur = conn.execute(
-        "INSERT INTO alerts(event_id, level, channel, reason, created_at, rule_id, rule_why) "
-        "VALUES (?,?,?,?,?,?,?)",
-        (event_id, level, channel, reason, now_ms(), rule_id, rule_why),
+        "INSERT INTO alerts(event_id, level, channel, reason, created_at, "
+        "rule_id, rule_why, context_signals, agent_delta) "
+        "VALUES (?,?,?,?,?,?,?,?,?)",
+        (event_id, level, channel, reason, now_ms(), rule_id, rule_why,
+         context_signals, agent_delta),
     )
     conn.commit()
     return int(cur.lastrowid)

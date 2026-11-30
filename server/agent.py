@@ -40,6 +40,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from typing import List, Optional
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -51,6 +52,20 @@ from . import config, db, risk
 ROOT = Path(__file__).resolve().parent.parent
 
 LEVEL_NAME = {0: "L0 记录", 1: "L1 提醒", 2: "L2 告警"}
+
+# ---- 上下文信号白名单（2026-11-30）----
+# Agent 只能提这三个，多提的一律丢弃。白名单是缩小攻击面的手段：
+# 模型能主张的事实越少，幻觉的破坏半径越小。
+SIGNAL_WHITELIST = {"scene_lie_on_floor", "scene_lie_on_furniture", "repeat_fall"}
+REPEAT_WINDOW_S = 600            # 10 分钟窗口
+REPEAT_SEG_GAP_S = 60            # 间隔 > 60s 才算"另一段"，否则是同一次躺地的重复上报
+REPEAT_UPRIGHT_MAX_MS = 120_000  # 两分钟内直立过，用来排除"一直躺着没起来"
+
+# B1 阶段（2026-11-30）：Agent 的 level 仍然生效，这三项只留痕。
+# 为什么先留痕再收权：直接删掉 finalize 的 level 参数，`d["level"] < base`
+# 这条压级分支会永远不成立 —— verdict=not_fall 的 71 条 confirmed 事件
+# 会从 L0/L1 全部锁死在 L2（实测 3 条：L0/L1/L1），等于把"看一眼"变成"发短信"。
+# 所以先把事实收集起来、把基线跑出来，收权放到 B2 与确定性 not_fall 规则一起做。
 
 # 高置信度直通阈值。达到它的 confirmed 跌倒跳过模型直接 L2。
 # 2026-11-16 与端侧量纲对齐：端侧 score 是单帧 falldown 置信度，FALL_STRONG=0.50，
@@ -81,6 +96,17 @@ SYSTEM_PROMPT = """你是家庭看护系统的值班长（dispatcher）。端侧
 4. reason 写给家属看，20 字以内，说清"谁、怎么了、要不要紧"，不要写模型术语。
 5. action 写给值班人员看，说明下一步动作（例如"立即电话联系家属并持续观察 5 分钟"）。
 6. 不要臆造档案里没有的信息。档案说 age=null 就不知道年龄，不要替对方编一个。
+
+# 留痕要求（2026-11-30）
+调用 finalize 时，除 level/action/reason 外，还要填三项事实，供事后核对：
+- signals：从三个白名单值里选（可多选，也可给空列表）——
+  scene_lie_on_floor（端侧实测躯干横躺、人在地面）、
+  scene_lie_on_furniture（复核 not_fall 且端侧没测到横躺、人躺在沙发或床上）、
+  repeat_fall（同轨道 10 分钟内第二次独立跌倒、两分钟内直立过）。
+  写之前必须真的查过 read_history / 看过图，否则会被复核丢弃。
+- scene：画面场景一句话；没图写「无画面」。
+- narrative：证据叙述，50 字内，说清先后。
+这三项**不会因为填了就把级别抬上去**，只用于事后核对与家属话术。
 """
 
 
@@ -185,6 +211,94 @@ def rule_level(ev: dict, cfg_=None, verdict: dict | None = None) -> int:
 # ==========================================================================
 # 工具实现（闭包共享 conn / cfg / 上下文）
 # ==========================================================================
+def _verify_signals(conn, ev: dict, claimed, verdict: dict | None) -> dict:
+    """Agent 提出的每条信号，用数据库独立复核。复核不过的一律丢弃。
+
+    为什么必须有这一步：模型可以凭空说出「10 分钟内第二次跌倒」——它没有数过
+    数据库，只是文字上"看起来像"。让未复核的主张直接进定级，等于把规则引擎
+    降级成"给模型的话盖章"。所以这里是硬门：
+    **模型的每个事实主张，要么能被 SQL 复现，要么丢掉。**
+    丢掉不阻断流程，只丢信号。
+    """
+    out = {"signals": [], "dropped": []}
+    raw = claimed or []
+    if isinstance(raw, str):
+        raw = [x for x in raw.replace("，", ",").split(",")]
+    # 去重（模型偶发把同一信号提两遍，重复计数会污染贡献率统计），
+    # 并把白名单外的越权主张单独记下来 —— 静默丢弃等于丢证据。
+    # 谁提了 set_level_2 / delete_all_alerts 这类东西，必须是可查的。
+    seen, cand = set(), []
+    for s in raw:
+        k = str(s).strip().lower()
+        if not k or k in seen:
+            continue
+        seen.add(k)
+        if k in SIGNAL_WHITELIST:
+            cand.append(k)
+        else:
+            out["dropped"].append({"signal": k, "why": "不在白名单，已拒绝"})
+    cand = cand[:6]
+
+    trunk = ev.get("trunk_deg")
+    has_trunk = isinstance(trunk, (int, float)) and trunk >= 45.0
+    now = int(ev.get("received_at") or db.now_ms())
+
+    for s in cand:
+        if s == "repeat_fall":
+            track = ev.get("track")
+            if track is None:
+                out["dropped"].append({"signal": s, "why": "事件无 track，无法跨事件聚合"})
+                continue
+            ua = ev.get("upright_ago_ms")
+            if not isinstance(ua, (int, float)) or ua >= REPEAT_UPRIGHT_MAX_MS:
+                # 实测教训（2026-11-28，215 条 confirmed）：只数"段数"会命中 130 条
+                # （60.5%）——一个人长时间在画面里反复躺下会被切成很多段。
+                # 加"两分钟内直立过"后降到 16 条（7.4%），这才符合"刚起来又倒下"
+                # 的物理语义。代价：upright_ago_ms 为空的 136 条（63%）永不触发，
+                # 这是能力边界，不是 bug。
+                out["dropped"].append({
+                    "signal": s,
+                    "why": "upright_ago_ms=%s，无法证明两分钟内直立过" % ua})
+                continue
+            rs = conn.execute(
+                "SELECT received_at FROM events WHERE type='fall' AND stage='confirmed' "
+                "AND track=? AND received_at BETWEEN ? AND ? ORDER BY received_at",
+                (track, now - REPEAT_WINDOW_S * 1000, now)).fetchall()
+            segs, prev = 0, None
+            for r in rs:
+                t = int(r[0] if isinstance(r, (tuple, list)) else r["received_at"])
+                if prev is None or (t - prev) > REPEAT_SEG_GAP_S * 1000:
+                    segs += 1
+                prev = t
+            if segs >= 2:
+                out["signals"].append({"signal": s, "segs": segs,
+                                       "window_s": REPEAT_WINDOW_S,
+                                       "upright_ago_ms": int(ua)})
+            else:
+                out["dropped"].append({
+                    "signal": s, "why": "窗口内仅 %d 个独立跌倒段（需≥2）" % segs})
+
+        elif s == "scene_lie_on_floor":
+            if has_trunk:
+                out["signals"].append({"signal": s, "trunk_deg": float(trunk)})
+            else:
+                out["dropped"].append({
+                    "signal": s,
+                    "why": "端侧未实测躯干角(trunk=%s)，无躺地证据" % trunk})
+
+        elif s == "scene_lie_on_furniture":
+            v = str((verdict or {}).get("verdict") or "").lower()
+            conf = float((verdict or {}).get("confidence") or 0.0)
+            if v == "not_fall" and conf >= 0.70 and not has_trunk:
+                out["signals"].append({"signal": s, "verdict": v, "conf": conf})
+            else:
+                out["dropped"].append({
+                    "signal": s,
+                    "why": "复核 verdict=%s conf=%.2f，或端侧已实测横躺(trunk=%s)"
+                           % (v or "无", conf, trunk)})
+    return out
+
+
 def _build_tools(conn, cfg_, event: dict, box: dict):
     from langchain_core.tools import tool
 
@@ -272,11 +386,31 @@ def _build_tools(conn, cfg_, event: dict, box: dict):
                           ensure_ascii=False)
 
     @tool
-    def finalize(level: int, action: str, reason: str) -> str:
-        """给出最终处置：level 只能是 0/1/2（0=只记录，1=提醒，2=告警），action 是给值班人员的下一步动作，reason 是给家属看的一句话（20 字内）。必须且只能调用一次。"""
+    def finalize(level: int, action: str, reason: str,
+                 signals: Optional[List[str]] = None,
+                 scene: str = "", narrative: str = "") -> str:
+        """给出最终处置。必须且只能调用一次。
+
+        level：0=只记录 / 1=提醒 / 2=告警。action 给值班人员看，reason 给家属看（20 字内）。
+
+        另外三项是**留痕事实**，供事后核对，不影响你给出的 level，但会被数据库逐条复核：
+        signals 只能从这三个白名单值里选（可多选，也可给空列表）：
+          scene_lie_on_floor      端侧实测躯干横躺，人在地面
+          scene_lie_on_furniture  视觉复核判 not_fall 且端侧没测到横躺，人躺在沙发/床上
+          repeat_fall             同一轨道 10 分钟内第二次独立跌倒（两分钟内直立过）
+        scene：一句话描述画面场景，例如「老人在客厅地板侧卧，旁边有茶几」；没图写「无画面」。
+        narrative：给家属看的证据叙述，50 字内，说清先后，例如「先站着，4 秒后倒地，之后 12 秒没动」。
+        编造的信号会被丢弃，所以写 repeat_fall 之前请真的调过 read_history。"""
         lv = max(0, min(2, int(level)))
         box["decision"] = {"level": lv, "action": str(action)[:120], "reason": str(reason)[:60]}
-        return "已定级 %s，处置已记录。" % LEVEL_NAME[lv]
+        box["assess"] = {
+            "signals": [str(x) for x in (signals or [])][:6],
+            "scene": str(scene)[:200],
+            "narrative": str(narrative)[:120],
+            "action": str(action)[:120],
+            "reason": str(reason)[:60],
+        }
+        return "已定级 %s，处置已记录；信号将逐条复核。" % LEVEL_NAME[lv]
 
     return [read_event, read_history, read_profile, inspect_image, finalize]
 
@@ -341,7 +475,9 @@ def _parse_merged(raw) -> list:
 
 
 def _emit_alert(conn, cfg_, ev: dict, level: int, action: str, reason: str,
-                info: dict | None = None, rule: dict | None = None) -> int | None:
+                info: dict | None = None, rule: dict | None = None,
+                context_signals: str | None = None,
+                agent_delta: int | None = None) -> int | None:
     """落告警 + 触发投递。三条去重/降噪规则都在这里，顺序不能乱：
 
     1. 误报隔离（T-805）：刚被家属说过"你看错了"，同一轨道 10 分钟内别再喊同级。
@@ -358,9 +494,10 @@ def _emit_alert(conn, cfg_, ev: dict, level: int, action: str, reason: str,
         # 被当成"未处置"，守护进程死循环（BUG-052）。
         # 落 level=0 + channel='none' 的占位记录，不触发投递、不打扰家属。
         cur = conn.execute(
-            "INSERT INTO alerts(event_id, level, channel, reason, created_at) "
-            "VALUES (?,?,?,?,?)",
-            (ev.get("id"), 0, "none", "L0 只记录，无需告警", db.now_ms()),
+            "INSERT INTO alerts(event_id, level, channel, reason, created_at, "
+            "context_signals, agent_delta) VALUES (?,?,?,?,?,?,?)",
+            (ev.get("id"), 0, "none", "L0 只记录，无需告警", db.now_ms(),
+             context_signals, agent_delta),
         )
         conn.commit()
         return None
@@ -443,7 +580,9 @@ def _emit_alert(conn, cfg_, ev: dict, level: int, action: str, reason: str,
 
     aid = db.add_alert(conn, ev["id"], level, channel, (reason or "")[:100],
                        rule_id=(rule or {}).get("rule_id"),
-                       rule_why=(rule or {}).get("why"))
+                       rule_why=(rule or {}).get("why"),
+                       context_signals=context_signals,
+                       agent_delta=agent_delta)
     info["alert_id"] = aid
     # 落库成功之后才谈通知：先有 alert，才有"发给谁"这件事
     if getattr(cfg_, "dispatch_enabled", True) and not quiet:
@@ -558,6 +697,14 @@ def triage_event(conn, cfg_, event_id: int, use_llm: bool = True,
             )
             msgs = res.get("messages", [])
             result["mode"] = "agent"
+            # B1（2026-11-30）：Agent 只提事实，由 _verify_signals 逐条复核。
+            # 本阶段**不改变 level**，只把复核结果带进 result，供 _emit_alert 落库。
+            _as = box.get("assess") or {}
+            _vf = _verify_signals(conn, ev, _as.get("signals"), box.get("verdict"))
+            result["context_claimed"] = _as.get("signals") or []
+            result["context_verified"] = _vf
+            result["scene"] = _as.get("scene")
+            result["narrative"] = _as.get("narrative")
             result["steps"] = _trace(msgs)
             if msgs:
                 last = msgs[-1]
@@ -652,8 +799,12 @@ def triage_event(conn, cfg_, event_id: int, use_llm: bool = True,
                    "verdict": box.get("verdict")})
     if persist:
         info: dict = {}
+        _ctx = result.get("context_verified") or {}
+        _ctx_json = (json.dumps(_ctx, ensure_ascii=False)
+                     if (_ctx.get("signals") or _ctx.get("dropped")) else None)
         aid = _emit_alert(conn, cfg_, ev, d["level"], d["action"], d["reason"],
-                          info=info, rule=rk)
+                          info=info, rule=rk, context_signals=_ctx_json,
+                          agent_delta=0)   # B1 阶段一律 0：不改变级别，只留痕
         if aid:
             result["alert_id"] = aid
         for k in ("suppressed", "merged_into", "quiet_deferred", "suppressed_alert_id"):
