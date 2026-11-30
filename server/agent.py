@@ -124,7 +124,7 @@ def load_profile(cfg_) -> dict:
         return dict(DEFAULT_PROFILE)
 
 
-def _auto_review(conn, cfg_, ev: dict) -> dict | None:
+def _auto_review(conn, cfg_, ev: dict, write: bool = True) -> dict | None:
     """中等置信度区间的强制视觉复核（T-805 第 1 层）。
 
     为什么要它：0.60~0.85 这一段是误报的主要来源。实测过的例子在台账 ADR-009——
@@ -161,13 +161,20 @@ def _auto_review(conn, cfg_, ev: dict) -> dict | None:
     except Exception as e:
         print("[review] 强制复核失败（继续按规则级别走）：%s" % str(e)[:120], flush=True)
         return None
-    try:
-        db.add_verdict(conn, ev["id"], kind if not r.get("error") else kind + "-error",
-                       r.get("model", cfg_.llm_model), r.get("verdict", "unclear"),
-                       float(r.get("confidence") or 0), int(r.get("latency_ms") or 0),
-                       json.dumps(r, ensure_ascii=False)[:4000])
-    except Exception:
-        pass
+    # write=False 时不留痕。为什么需要这个开关（2026-11-30 实测发现）：
+    # triage_event(persist=False) 一直被当作"dry run"，但复核这一步会照写
+    # verdicts —— 每跑一次 LLM 回归就在库里多一条，且它指向的事件可能是
+    # 临时插入后已删除的，攒下来就是孤儿行。B4 评测跑了 34 条之后才发现
+    # verdicts 从 360 涨到 362（多出的 2 条是 B1/B2 回归留下的，不是评测）。
+    # 规矩第九条："写验收命令前先问它写不写库"——这条开关就是补那个洞。
+    if write:
+        try:
+            db.add_verdict(conn, ev["id"], kind if not r.get("error") else kind + "-error",
+                           r.get("model", cfg_.llm_model), r.get("verdict", "unclear"),
+                           float(r.get("confidence") or 0), int(r.get("latency_ms") or 0),
+                           json.dumps(r, ensure_ascii=False)[:4000])
+        except Exception:
+            pass
     return r
 
 
@@ -637,7 +644,7 @@ def triage_event(conn, cfg_, event_id: int, use_llm: bool = True,
             and getattr(cfg_, "mid_band_review", True)
             and ev.get("thumb_path")
             and cfg_.api_key):
-        v = _auto_review(conn, cfg_, ev)
+        v = _auto_review(conn, cfg_, ev, write=persist)
         if v is not None:
             box["verdict"] = v
             box["review_auto"] = True
