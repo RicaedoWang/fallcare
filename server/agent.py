@@ -826,8 +826,17 @@ def triage_event(conn, cfg_, event_id: int, use_llm: bool = True,
     if persist:
         info: dict = {}
         _ctx = result.get("context_verified") or {}
-        _ctx_json = (json.dumps(_ctx, ensure_ascii=False)
-                     if (_ctx.get("signals") or _ctx.get("dropped")) else None)
+        # scene / narrative 也必须落库。B3 要算「场景描述覆盖率」，
+        # 只存 signals 的话这个指标事后根本算不出来——等于把证据丢了。
+        _payload = {
+            "signals": _ctx.get("signals") or [],
+            "dropped": _ctx.get("dropped") or [],
+            "scene": result.get("scene") or "",
+            "narrative": result.get("narrative") or "",
+        }
+        _ctx_json = (json.dumps(_payload, ensure_ascii=False)
+                     if (_payload["signals"] or _payload["dropped"] or _payload["scene"])
+                     else None)
         # agent_delta：Agent 对最终级别的影响方向。+1 只有一种来源——
         # 它提出了经 SQL 复核通过的上下文信号，让规则表自己抬了级。
         # 这不是"模型抬级"，是"模型提供事实、规则表据此抬级"，两者不能混为一谈。
