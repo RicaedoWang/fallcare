@@ -96,6 +96,7 @@
     <span><span class="kbd">空格</span> 跳过</span>
     <span><span class="kbd">Esc</span> 关大图</span>
     <span>标注自动存在浏览器里，刷新不丢</span>
+    <span style="color:#6b7280">图片打不开就在文件管理器里双击 label.html（预览面板访问不到 ../data/）</span>
   </div>
 </footer>
 
@@ -141,9 +142,17 @@ function render(){
     '<span>共 ' + e.n_frames + ' 帧，显示 ' + e.frames.length + ' 帧</span>';
 
   const g = document.getElementById("grid");
+  // 图片双通道：
+  //   ① 默认走相对路径 ../data/thumbs/ —— 双击本地 HTML 时有效，不需要后端
+  //   ② onerror 回退到 /api/events/{id}/frame/{i} —— 在 WorkBuddy 预览面板
+  //      (http://127.0.0.1:xxxx/static-html/...) 里相对路径会 404，此时靠后端取图
+  // 内联 onerror 是刻意的：用 innerHTML 插入的 img 会立刻开始加载，
+  // 等插入完再 addEventListener 可能已经错过 error 事件。
   g.innerHTML = e.frames.map((f, i) =>
     '<div class="cell" data-i="' + i + '">' +
-      '<img loading="eager" src="' + IMG_BASE + f.file + '" alt="' + f.file + '">' +
+      '<img loading="eager" src="' + IMG_BASE + f.file + '" alt="' + f.file + '"' +
+      ' onerror="if(!this.dataset.fb){this.dataset.fb=1;' +
+      'this.src=\'/api/events/' + e.id + '/frame/' + f.i + '\';}">' +
       '<span class="t">' + fmtT(f.t) + '</span>' +
       '<span class="n">' + (i + 1) + '</span>' +
     '</div>').join("");
