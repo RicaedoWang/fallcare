@@ -87,7 +87,9 @@ CREATE TABLE IF NOT EXISTS alerts (
     -- 这是「Agent 到底有没有用」的唯一实证，没有它贡献无法度量。
     context_signals TEXT,
     -- Agent 对最终级别的影响：+1 抬级 / -1 压级 / 0 无变化。
-    agent_delta INTEGER
+    agent_delta INTEGER,
+    -- 延迟投递（2026-12-01）：非 NULL 且未到期时 dispatch 不出队，由 sweep 补发。
+    deferred_until INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_alerts_created ON alerts(created_at);
 -- 注意：false_alarm_at 的索引放在 _migrate() 里建。
@@ -224,10 +226,15 @@ def _migrate(conn) -> None:
         ("context_signals", "TEXT"),
         # Agent 对最终级别的影响：+1 抬级 / -1 压级 / 0 无变化。
         ("agent_delta", "INTEGER"),
+        # 延迟投递（2026-12-01，B 方案）：非 NULL 且大于当前时间时，dispatch 不出队，
+        # 由 sweep 到期补发。**级别不变，只改通知节奏**——躺沙发这类"确认误报但
+        # 也不敢说绝对安全"的事件，不值得半夜把家属叫起来看画面。
+        ("deferred_until", "INTEGER"),
     ):
         if name not in acols:
             conn.execute("ALTER TABLE alerts ADD COLUMN %s %s" % (name, ddl))
     conn.execute("CREATE INDEX IF NOT EXISTS idx_alerts_false ON alerts(false_alarm_at)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_alerts_defer ON alerts(deferred_until)")
 
     # reports 的查询索引也放这里。老库执行上面的 executescript 时 reports 表是新建的，
     # 但索引写在这里更稳——万一以后 reports 也要加列，迁移逻辑有统一落脚点。
@@ -394,7 +401,8 @@ def get_verdict(conn, event_id: int):
 
 def add_alert(conn, event_id: int, level: int, channel: str, reason: str,
               rule_id: str = None, rule_why: str = None,
-              context_signals: str = None, agent_delta: int = None) -> int:
+              context_signals: str = None, agent_delta: int = None,
+              deferred_until: int = None) -> int:
     """落一条告警。rule_id / rule_why 是「凭什么定这一级」的溯源，不是装饰：
 
     没有它，汇报时只能说"系统判了 L2"；有它，能说"R-FALL-HIGH 判的，
@@ -403,16 +411,60 @@ def add_alert(conn, event_id: int, level: int, channel: str, reason: str,
     context_signals / agent_delta 是「Agent 到底贡献了什么」的实证：
     前者存经 SQL 复核通过的信号（JSON），后者存它对级别的影响方向。
     没有这两列，被问「Agent 是不是过度设计」时只能靠嘴说。
+
+    deferred_until（2026-12-01，B 方案）：延迟到某个时刻才发。级别照旧是 L1，
+    只是不立刻惊动人——躺沙发和真摔在级别上分不开，但在"该不该半夜叫醒家属"上
+    可以分开。NULL 表示立即投递。
     """
     cur = conn.execute(
         "INSERT INTO alerts(event_id, level, channel, reason, created_at, "
-        "rule_id, rule_why, context_signals, agent_delta) "
-        "VALUES (?,?,?,?,?,?,?,?,?)",
+        "rule_id, rule_why, context_signals, agent_delta, deferred_until) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?)",
         (event_id, level, channel, reason, now_ms(), rule_id, rule_why,
-         context_signals, agent_delta),
+         context_signals, agent_delta, deferred_until),
     )
     conn.commit()
     return int(cur.lastrowid)
+
+
+def due_deferred_alerts(conn, now: int = None) -> list:
+    """取出该补发的延迟告警。
+
+    两种会被取出：
+      1. 延迟期已到（deferred_until <= now）
+      2. 延迟期未到，但**同一 track 已经出了 L2** —— 必须提前发。
+         不能出现"家属先收到『确认跌倒』，半小时后才收到半小时前那条提醒"的时序，
+         否则他看到的是一条没有来龙去脉的孤零零的 L2。
+
+    只取还没投递过的（deliveries 里没有记录的），已发过的不重复。
+    """
+    t = int(now if now is not None else now_ms())
+    rows = conn.execute(
+        "SELECT a.*, e.track AS _track FROM alerts a "
+        "LEFT JOIN events e ON e.id = a.event_id "
+        "WHERE a.deferred_until IS NOT NULL AND a.deferred_until > 0 "
+        "  AND a.false_alarm = 0 "
+        "  AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.alert_id = a.id) "
+        "ORDER BY a.deferred_until").fetchall()
+    out = []
+    for r in rows:
+        a = dict(r)
+        due = int(a["deferred_until"]) <= t
+        if not due:
+            # 同 track 是否已经有更高的 L2 告警（且不是它自己）
+            track = a.get("_track")
+            if track is not None:
+                hit = conn.execute(
+                    "SELECT 1 FROM alerts a2 LEFT JOIN events e2 ON e2.id = a2.event_id "
+                    "WHERE a2.level >= 2 AND a2.id != ? AND e2.track = ? "
+                    "AND a2.created_at >= ? LIMIT 1",
+                    (a["id"], track, int(a.get("created_at") or 0))).fetchone()
+                if not hit:
+                    continue
+            else:
+                continue
+        out.append(a)
+    return out
 
 
 def mark_false_alarm(conn, alert_id: int, note: str = "") -> int:

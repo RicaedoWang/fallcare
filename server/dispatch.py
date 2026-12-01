@@ -225,15 +225,26 @@ def _send_one(conn, cfg, alert_id: int, pb, tier: str, member: dict,
     return out
 
 
-def dispatch(conn, cfg, alert_id: int, force: bool = False) -> dict:
+def dispatch(conn, cfg, alert_id: int, force: bool = False,
+             ignore_defer: bool = False) -> dict:
     """主入口：一条告警该通知谁、发什么、发没发出去。
 
     幂等：同一 alert 已经有投递记录就直接返回，不重复轰炸（除非 force=True）。
+
+    ignore_defer：sweep 到期补发时传 True。正常调用一律 False——躺家具信号的 L1
+    靠这个闸挡住，否则延迟机制等于没写。
     """
     t0 = time.time()
     alert = conn.execute("SELECT * FROM alerts WHERE id=?", (alert_id,)).fetchone()
     if alert is None:
         return {"ok": False, "error": "告警不存在", "alert_id": alert_id}
+
+    if not ignore_defer:
+        du = alert["deferred_until"]
+        if du and int(du) > db.now_ms():
+            return {"ok": True, "skipped": "躺家具信号·延迟中，未到期不推送",
+                    "alert_id": alert_id, "defer_until": int(du),
+                    "remain_s": int((int(du) - db.now_ms()) / 1000)}
 
     if not force:
         old = db.deliveries_for_alert(conn, alert_id)
@@ -327,8 +338,20 @@ def escalate(conn, cfg, delivery) -> dict:
 
 
 def sweep(conn, cfg) -> list:
-    """扫一遍到期未确认的投递并逐条升级。返回本轮动作列表。"""
+    """扫一遍到期未确认的投递并逐条升级，顺带补发到期的延迟告警。
+
+    顺序不能反：先补发延迟的，再处理升级。延迟的那条一旦发出就开始算 ack 超时，
+    同一轮里就应该能看到它；反过来做的话它要等到下一个 5 秒周期才被纳入升级。
+    """
     out = []
+    for a in db.due_deferred_alerts(conn):
+        try:
+            r = dispatch(conn, cfg, int(a["id"]), ignore_defer=True)
+            r["deferred_release"] = True
+            out.append(r)
+        except Exception as e:
+            out.append({"ok": False, "alert_id": a.get("id"),
+                        "error": "%s: %s" % (type(e).__name__, e)})
     for d in db.overdue_deliveries(conn):
         try:
             out.append(escalate(conn, cfg, d))
@@ -360,7 +383,10 @@ def start_watcher(cfg, interval: float = 5.0):
                 try:
                     acts = sweep(conn, cfg)
                     for a in acts:
-                        if a.get("escalated_from") or a.get("to_tier"):
+                        if a.get("deferred_release"):
+                            print("[dispatch] 延迟告警补发：alert#%s sent=%s"
+                                  % (a.get("alert_id"), a.get("sent_count")), flush=True)
+                        elif a.get("escalated_from") or a.get("to_tier"):
                             print("[dispatch] 升级：%s" % json.dumps(a, ensure_ascii=False)[:200],
                                   flush=True)
                 finally:

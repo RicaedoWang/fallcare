@@ -306,7 +306,18 @@ def _build_tools(conn, cfg_, event: dict, box: dict):
 
     @tool
     def read_event() -> str:
-        """读取当前待处置事件的完整判据：类型、阶段、分数、p_fall、躯干倾角、头髋关系、持续帧数、轨道号，以及端侧时序跃迁证据（先竖后横/直立距今多久）。"""
+        """读取当前待处置事件的完整判据：类型、阶段、分数、躯干倾角、轨道号，以及端侧时序跃迁证据（先竖后横/直立距今多久）。
+
+字段的真实信息量（2026-12-01 逐条核过端侧源码，别把它们当独立证据叠着用）：
+- `score` 与 `p_fall` 是**同一个数**（端侧只发一个 falldown 模型分），不是两路交叉验证。
+- `head_below_hip` 是 `trunk_deg>=75` 的派生标记，trunk=-1 时必然为 0，没有独立信息。
+- `frames` 是端侧 falldown 的**检测间隔**（FALL_EVERY=2），不是"连续判定帧数"；
+  全库 957 条里 882 条都是 2，**不能拿它证明"持续了多久"**。
+- `leg_ext` 端侧硬编码 0，判据未实现，一律忽略。
+- `trunk_deg = -1` 表示端侧**没算出角度**（遮挡、关键点丢失），既不是"角度大"也不是"正常"。
+
+所以真正独立的物理证据只有 `trunk_deg` 和画面本身。trunk=-1 时不要硬凑判据，
+直接说"端侧没测到躯干角"，然后靠看图给结论。"""
         d = {k: event.get(k) for k in
              ("id", "type", "stage", "score", "p_fall", "trunk_deg",
               "head_below_hip", "frames", "track", "ts", "received_at",
@@ -464,6 +475,55 @@ def _in_quiet_hours(cfg_, profile: dict) -> bool:
         return False
 
 
+def _signal_names(raw) -> list:
+    """从落库用的 context_signals JSON 里抽信号名。
+
+    约定格式是 {"signals": [{"signal": "xxx", ...}], "dropped": [...], "scene": "..."}，
+    但也要能吃裸列表和裸字符串——历史数据形态不统一，解析不该因此炸掉。
+    """
+    if not raw:
+        return []
+    if isinstance(raw, (list, tuple)):
+        v = list(raw)
+    else:
+        try:
+            v = json.loads(raw)
+        except (ValueError, TypeError):
+            return [str(raw)]
+    if isinstance(v, dict):
+        v = v.get("signals") or []
+    out = []
+    for x in v:
+        if isinstance(x, dict):
+            name = x.get("signal")
+        else:
+            name = x
+        if name:
+            out.append(str(name))
+    return out
+
+
+def _defer_until(cfg_, level: int, context_signals) -> int | None:
+    """算这条告警该延到什么时候发。返回 None = 立即投递。
+
+    B 方案（2026-12-01，用户拍板）：Agent 复核确认「躺在家具上」时，
+    **级别照旧 L1，只把通知推后**。为什么不压级——
+    端侧只有一个 fall_score，躺沙发和真摔在数值上分不开（真摔 4/5 连 trunk 都没有），
+    压级等于拿真摔赌运气；但"10 分钟后他还在沙发上刷手机"这件事
+    让这条提醒失去时效价值，所以延迟而不是降级。
+
+    **只对 level==1 生效**：L2 是"确认跌倒"，晚一秒都是事故。
+    """
+    if level != 1:
+        return None
+    sec = int(getattr(cfg_, "defer_furniture_s", 0) or 0)
+    if sec <= 0:
+        return None
+    if "scene_lie_on_furniture" not in _signal_names(context_signals):
+        return None
+    return db.now_ms() + sec * 1000
+
+
 def _parse_merged(raw) -> list:
     """把 alerts.merged_events 的 JSON 串解析成 int 列表，坏数据返回空表。"""
     if not raw:
@@ -581,14 +641,23 @@ def _emit_alert(conn, cfg_, ev: dict, level: int, action: str, reason: str,
     if quiet:
         info["quiet_deferred"] = True
 
+    # ---- 4. 躺家具信号：不降级，只推迟通知（B 方案，2026-12-01）----
+    # 静默时段优先级更高：静默时不发就是不发，再叠一层延迟没有意义。
+    defer_until = None if quiet else _defer_until(cfg_, level, context_signals)
+    if defer_until:
+        info["deferred_until"] = defer_until
+        info["defer_s"] = int(getattr(cfg_, "defer_furniture_s", 0) or 0)
+
     aid = db.add_alert(conn, ev["id"], level, channel, (reason or "")[:100],
                        rule_id=(rule or {}).get("rule_id"),
                        rule_why=(rule or {}).get("why"),
                        context_signals=context_signals,
-                       agent_delta=agent_delta)
+                       agent_delta=agent_delta,
+                       deferred_until=defer_until)
     info["alert_id"] = aid
-    # 落库成功之后才谈通知：先有 alert，才有"发给谁"这件事
-    if getattr(cfg_, "dispatch_enabled", True) and not quiet:
+    # 落库成功之后才谈通知：先有 alert，才有"发给谁"这件事。
+    # 延迟的那条不在这里发，交给 dispatch.sweep 到期补发。
+    if getattr(cfg_, "dispatch_enabled", True) and not quiet and not defer_until:
         _dispatch_async(cfg_, aid)
     return aid
 

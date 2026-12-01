@@ -89,6 +89,14 @@ class Settings:
     # 档案 data/profile.json 里配 quiet_hours 即可，此处是兜底默认值（默认关闭）。
     quiet_hours: list = field(default_factory=list)
 
+    # --- 延迟投递（B 方案，2026-12-01）---
+    # Agent 复核确认「躺在家具上」的 L1，级别照旧是 L1，但通知延后这么久再发。
+    # 理由：躺沙发和真摔在级别上分不开（端侧只有一个 fall_score），但在
+    # "该不该立刻把家属叫起来看画面"上可以分开——10 分钟后他还在沙发上刷手机，
+    # 这条提醒就没有时效价值了。**L2 一律不延迟**（defer 只对 level==1 生效）。
+    # 设 0 关闭整个机制，回到即时推送。
+    defer_furniture_s: int = 1800
+
     # --- 服务 ---
     host: str = "127.0.0.1"
     port: int = 8787
@@ -162,6 +170,8 @@ def load() -> Settings:
     s.webhook_url = _env(["FALLCARE_WEBHOOK_URL"], "", dotenv)
     s.notify_timeout_s = float(_env(["FALLCARE_NOTIFY_TIMEOUT"], 6.0, dotenv))
     s.dispatch_enabled = _env(["FALLCARE_DISPATCH"], "1", dotenv) not in ("0", "false", "no")
+    # 躺家具信号的 L1 延迟投递秒数。0 = 关闭，回到即时推送。
+    s.defer_furniture_s = int(float(_env(["FALLCARE_DEFER_FURNITURE_S"], "1800", dotenv)))
     s.weixin_channel = _env(["FALLCARE_WEIXIN_CHANNEL"], "openclaw-weixin", dotenv)
     s.weixin_timeout_s = float(_env(["FALLCARE_WEIXIN_TIMEOUT"], 20.0, dotenv))
     s.openclaw_node = _env(["FALLCARE_OPENCLAW_NODE"], "", dotenv)
