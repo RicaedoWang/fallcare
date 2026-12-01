@@ -43,10 +43,23 @@ from server import agent, config, db  # noqa: E402
 POLL_S = 2.0
 
 
-def pending(conn, limit=5, since_ms=None):
+def pending(conn, limit=5, since_ms=None,
+            settle_ms=5000, fast_score=agent.FAST_L2_SCORE):
     """还没有告警的事件。alerts.event_id 上没有就说明没人处置过。
 
-    since_ms（2026-12-01 加）：只补最近 N 分钟的事件。
+    settle_ms（2026-12-01 23:25 加）：**等抓拍图落盘再处置**。
+    实测：端侧发完 EVT 之后，13 帧抓拍图还要经串口传约 3 秒。守护进程 2 秒轮询，
+    事件一入库就去 triage，此时磁盘上只有 0~2 帧——
+      - _auto_review 读不到帧，返回 None，**verdict 一条都没写**
+      - Agent 的 inspect_image 也读不到，只能写"画面缺失，需人工核实"
+    23:23 的真实事件 ev2141 就是这样：现场 L2、无复核、无信号；
+    十分钟后拿同一条复跑，复核立刻给出 not_fall 0.9 / visible=full / L1。
+    所以中间档 confirmed 必须等图片齐了再处理。
+
+    高分 confirmed（score≥0.55）走快通道，不需要图，放行不等待——
+    真摔的每一秒都不能用来等 JPEG。
+
+    since_ms：只补最近 N 分钟的事件。
     实测教训：C2 那一轮停机 + llm=False，攒下 186 条未处置（86 条 confirmed）。
     重启后如果全量补跑，会拿模型重算两小时前的旧事件——既烧钱，又会让家属
     列表里突然冒出一堆过去时告警。旧事件留在库里不动（那是历史，不是漏报），
@@ -70,21 +83,27 @@ def pending(conn, limit=5, since_ms=None):
     出现过的事件也一并算作已处置。
     """
     rows = conn.execute(
-        """SELECT e.id, e.seq, e.type, e.stage, e.score, e.trunk_deg, e.track
+        """SELECT e.id, e.seq, e.type, e.stage, e.score, e.trunk_deg,
+                  e.upright_ago_ms, e.track
              FROM events e
              LEFT JOIN alerts a ON a.event_id = e.id
             WHERE a.id IS NULL AND e.type IN ('fall', 'still', 'bed_exit')
               AND (? IS NULL OR e.received_at >= ?)
+              AND (e.received_at <= ? OR (e.stage = 'confirmed' AND e.score >= ?))
             ORDER BY
                 CASE
                     WHEN e.stage='confirmed' AND e.trunk_deg IS NOT NULL
                          AND e.trunk_deg >= 45 THEN 0
                     WHEN e.stage='confirmed' THEN 1
-                    WHEN e.stage='suspected' THEN 2
-                    ELSE 3
+                    -- 过渡态（疑似但实测横躺）排在普通 suspected 之前：
+                    -- 它可能是真摔，只是差 0.01 分没到 confirmed
+                    WHEN e.stage='suspected' AND e.trunk_deg IS NOT NULL
+                         AND e.trunk_deg >= 45 THEN 2
+                    WHEN e.stage='suspected' THEN 3
+                    ELSE 4
                 END ASC,
                 e.id ASC""",
-        (since_ms, since_ms),
+        (since_ms, since_ms, db.now_ms() - int(settle_ms or 0), float(fast_score)),
     ).fetchall()
 
     # 已被合并进某条告警的事件，不再重复处置。SQL 里拿 JSON 数组没法干净地
@@ -150,12 +169,22 @@ def main():
 
         for r in rows:
             eid = r["id"]
-            # 只有 confirmed 值得花模型时间：suspected/uncertain 封顶 L1，
-            # 场景复核也不该由它们触发（会让队列追不上端侧，见文件头）。
-            want_llm = use_llm and str(r["stage"] or "").lower() == "confirmed"
+            # 两个口子才花模型时间：
+            #   confirmed  —— 主链路，两层检测的第二次
+            #   过渡态     —— 端侧只肯给 suspected，但实测 trunk≥45° 且 2 秒内还直立过
+            #                 （2026-12-01 夜 A 测试 ev2160：920ms 前站着、现在躯干 90°，
+            #                   score 0.340 差 0.01 到阈值，端侧不确认 → 真摔只发 L1）
+            # uncertain 与普通 suspected 不开：它们封顶 L1，且 C2 实测 193 条 / 21 分钟，
+            # 逐条问模型队列追不上端侧。
+            transition = agent.is_cloud_transition(r)
+            want_llm = use_llm and (str(r["stage"] or "").lower() == "confirmed"
+                                    or transition)
             why_rule = ""
-            if want_llm and recently_alerted(conn, r["track"],
-                                             float(cfg.merge_window_s or 300)):
+            # 吞吐闸：同 track 合并窗口内已处置过，就不重复问模型（C2：躺一次 76 条）。
+            # 过渡态豁免——"前面一条误报、紧接着真摔"是最糟的组合，
+            # 被误报挡掉等于漏报。它足够罕见（全库 3 条），不值得省这 8 秒。
+            if want_llm and not transition and recently_alerted(
+                    conn, r["track"], float(cfg.merge_window_s or 300)):
                 want_llm = False
                 why_rule = " 合并窗口内已处置"
             t0 = time.time()

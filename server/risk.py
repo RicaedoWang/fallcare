@@ -148,6 +148,20 @@ def _match(rule: dict, ev: dict, profile: dict, verdict: dict | None,
         if trunk < min_trunk:
             return False, "躯干角 %.1f° < %.1f°，未到横躺" % (trunk, min_trunk)
 
+    # 「刚直立过」（2026-12-01 夜，配合 R-FALL-TRANSITION）。
+    # upright_ago_ms 是端侧实测：这个人多少毫秒前还是站着的。
+    # 它不是 fell_from_upright 那个全局历史标记——后者是「上电后站过没有」，
+    # 躺沙发的人几分钟前也站过，恒为 1，毫无区分度（全库 957 条只有 1 和 NULL）。
+    # 这里的语义是**本次动作**：ev2160 是 923 毫秒前直立、现在躯干 90°。
+    # 所以：缺值 / -1（端侧没记录）/ 超过门槛 → 一律不命中，宁可漏配不可虚配。
+    if "max_upright_ago_ms" in rule:
+        ua = ev.get("upright_ago_ms")
+        if not isinstance(ua, (int, float)) or ua < 0:
+            return False, "无「多久前直立」实测（upright_ago=%s）" % ua
+        if float(ua) > float(rule["max_upright_ago_ms"]):
+            return False, "直立在 %.1fs 前，超过 %.1fs 门槛" % (
+                float(ua) / 1000.0, float(rule["max_upright_ago_ms"]) / 1000.0)
+
     # 压级门槛（2026-11-30，配合 R-FALL-NOTFALL）：只有当端侧**没有**测得横躺时，
     # 「视觉复核判非跌倒」才允许把级别压下来。
     # 注意 trunk 为 None / 负数 时视为"没测到"，**放行**——这正是压级想要的；
@@ -266,6 +280,37 @@ CASES = [
     ("确认跌倒 0.44 + 躯干 30°（半躺，未横）", {"type": "fall", "stage": "confirmed", "score": 0.44,
      "trunk_deg": 30.0}, {}, None, 1, "R-FALL-MID"),
     ("疑似跌倒", {"type": "fall", "stage": "suspected", "score": 0.55}, {}, None, 1, "R-FALL-LOW"),
+    # ---- R-FALL-TRANSITION（2026-12-01 夜，A 测试 ev2160 逼出来的）----
+    # 形态固定用真样本的数值：trunk=90.0、up_ago=923、score=0.340（差 0.01 到阈值）。
+    # 这条规则是「suspected 封顶 L1」的唯一例外，所以四个边界都要钉死：
+    # 复核不到位不抬、物理证据不足不抬、时序不成立不抬。
+    ("过渡态 + 复核 fall 0.90（真摔躺地）",
+     {"type": "fall", "stage": "suspected", "score": 0.34, "trunk_deg": 90.0,
+      "upright_ago_ms": 923}, {}, {"verdict": "fall", "confidence": 0.90},
+     2, "R-FALL-TRANSITION"),
+    ("过渡态 + 复核 fall 0.60（未过 0.75 门槛，不抬）",
+     {"type": "fall", "stage": "suspected", "score": 0.34, "trunk_deg": 90.0,
+      "upright_ago_ms": 923}, {}, {"verdict": "fall", "confidence": 0.60},
+     1, "R-FALL-LOW"),
+    ("过渡态 + 复核 not_fall 0.90（上床睡觉，不抬）",
+     {"type": "fall", "stage": "suspected", "score": 0.34, "trunk_deg": 90.0,
+      "upright_ago_ms": 923}, {}, {"verdict": "not_fall", "confidence": 0.90},
+     1, "R-FALL-LOW"),
+    ("疑似 + 躯干 90° 但 3 秒前才直立（超时序门槛，不送云端）",
+     {"type": "fall", "stage": "suspected", "score": 0.34, "trunk_deg": 90.0,
+      "upright_ago_ms": 3000}, {}, {"verdict": "fall", "confidence": 0.90},
+     1, "R-FALL-LOW"),
+    ("疑似 + 躯干 -1 + 刚直立（算不出横躺，不算物理证据）",
+     {"type": "fall", "stage": "suspected", "score": 0.34, "trunk_deg": -1.0,
+      "upright_ago_ms": 500}, {}, {"verdict": "fall", "confidence": 0.90},
+     1, "R-FALL-LOW"),
+    ("疑似 + 躯干 90° + up_ago=-1（端侧没记，不猜）",
+     {"type": "fall", "stage": "suspected", "score": 0.34, "trunk_deg": 90.0,
+      "upright_ago_ms": -1}, {}, {"verdict": "fall", "confidence": 0.90},
+     1, "R-FALL-LOW"),
+    ("确认跌倒 + 躯干 90° + 刚直立（confirmed 走 VISION/TEMPORAL，不占 transition）",
+     {"type": "fall", "stage": "confirmed", "score": 0.40, "trunk_deg": 90.0,
+      "upright_ago_ms": 800}, {}, None, 2, "R-FALL-TEMPORAL"),
     ("独居 78 岁 确认跌倒 0.40", {"type": "fall", "stage": "confirmed", "score": 0.40},
      {"age": 78, "alone": True}, None, 2, "R-FALL-ALONE-ELDER"),
     ("非独居 78 岁 确认跌倒 0.40", {"type": "fall", "stage": "confirmed", "score": 0.40},

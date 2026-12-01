@@ -21,6 +21,10 @@ data/*
 # 是 precision 结论的唯一依据，必须进仓库（否则汇报时拿不出证据）。
 # 注意 label_set.json 和 labels_min.csv 不进——它们可以由 build_label_set.py 重生成。
 !data/labels_done.csv
+# 复核精度基线（tools/review_eval.py 产出）：只有 event_id / verdict / 置信度 /
+# visible / 二十字理由，无人脸无路径。它是"云端兜底到底准不准"的唯一证据，
+# 改 prompt 前后要拿它对比，所以必须入库。
+!data/review_eval_*.csv
 
 # 运行时产物（显式列出，便于阅读；实际已被上面的 data/* 覆盖）
 data/thumbs/
@@ -34,6 +38,10 @@ data/_replayimg/
 data/_resilience/
 data/_smoke/
 data/_smoke_bad/
+# 验收用的库副本目录（VACUUM INTO 生成，每个约 40MB，绝不入库）
+data/_landing/
+data/_transition/
+data/_probe/
 
 # ---------- 日志 ----------
 logs/

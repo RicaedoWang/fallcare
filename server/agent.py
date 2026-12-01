@@ -73,6 +73,51 @@ REPEAT_UPRIGHT_MAX_MS = 120_000  # 两分钟内直立过，用来排除"一直�
 # 降到 0.55（≈ FALL_STRONG + 余量），让"模型也很有信心"的 confirmed 能走快通道。
 FAST_L2_SCORE = 0.55
 
+# 「过渡态」：刚直立过、现在实测横躺，但端侧只肯给 suspected（2026-12-01 夜）。
+# 由来：A 测试（用户真躺到地板上）实测 ev2160 —— trunk=90.0、923 毫秒前还直立，
+# 但 score=0.340 差 0.01 到 FALL_SCORE=0.35，端侧给 suspected 不给 confirmed。
+# 而主机侧「suspected 封顶 L1」是老产品约束，结果真摔只发 L1、连云端都没送。
+# 全库（957 条 fall）符合这个形态的只有 3 条，都是端侧算出了横躺却不确认的真动作。
+#
+# 口径必须与 data/risk_rules.json 里 R-FALL-TRANSITION 逐字一致
+# （temporal.min_trunk_deg=45 / max_upright_ago_ms=2000），改一处必须改另一处。
+TRANSITION_MIN_TRUNK_DEG = 45.0
+TRANSITION_MAX_UPRIGHT_MS = 2000
+
+
+def is_cloud_transition(ev) -> bool:
+    """这条事件该不该破例送云端。
+
+    只回答「值不值得花 8 秒问模型」，**不回答级别**——级别永远由规则表定。
+    级别只有在云端复核给出 fall ≥0.75 之后才会被 R-FALL-TRANSITION 抬到 L2。
+
+    三个条件缺一不可，任何一个拿不到值都返回 False（宁可漏问不可虚问）：
+      1. stage=suspected  —— confirmed 走的是另一条（更快的）链路，不用这里
+      2. trunk_deg ≥ 45   —— 端侧真的算出了横躺；-1 表示没算出来，不算证据
+      3. upright_ago ≤ 2s —— 两秒内还站着。这一条排掉「一直躺着」的慢性状态
+    """
+    try:
+        stage = str(ev["stage"] or "").lower()
+    except (KeyError, IndexError, TypeError):
+        return False
+    if stage != "suspected":
+        return False
+    try:
+        trunk = ev["trunk_deg"]
+        ua = ev["upright_ago_ms"]
+    except (KeyError, IndexError, TypeError):
+        return False
+    if not isinstance(trunk, (int, float)) or isinstance(trunk, bool):
+        return False
+    if float(trunk) < TRANSITION_MIN_TRUNK_DEG:
+        return False
+    if not isinstance(ua, (int, float)) or isinstance(ua, bool):
+        return False
+    if float(ua) < 0 or float(ua) > TRANSITION_MAX_UPRIGHT_MS:
+        return False
+    return True
+
+
 DEFAULT_PROFILE = {
     "name": "住户",
     "age": None,
@@ -736,8 +781,13 @@ def triage_event(conn, cfg_, event_id: int, use_llm: bool = True,
     #   score ≥ 0.55 → 走快通道，一秒都不耽误（真摔优先）
     _mid_band = (str(ev.get("stage") or "").lower() == "confirmed"
                  and float(ev.get("score") or 0.0) < FAST_L2_SCORE)
+    # 过渡态（2026-12-01 夜）：suspected + 实测横躺 + 2 秒内直立过。
+    # 这类事件靠 R-FALL-LOW 的 needs_review 本来也能开闸，但那是"碰巧"——
+    # 哪天有人把 LOW 的 needs_review 改掉，真摔就静默了。所以显式列出来，
+    # 让"这条必须过云端"变成代码里的一句话，而不是配置的副作用。
+    _transition = is_cloud_transition(ev)
     if (use_llm
-            and (rk.get("needs_review") or _mid_band)
+            and (rk.get("needs_review") or _mid_band or _transition)
             and box["verdict"] is None
             and getattr(cfg_, "mid_band_review", True)
             and ev.get("thumb_path")
@@ -768,6 +818,12 @@ def triage_event(conn, cfg_, event_id: int, use_llm: bool = True,
         "rule_why": rk.get("why"), "needs_review": rk.get("needs_review"),
         "review_auto": box["review_auto"],
     }
+    if _transition:
+        result["cloud_transition"] = True
+        result["transition_why"] = (
+            "端侧只给 suspected，但实测 trunk=%.1f°、%.0fms 前还直立："
+            "物理上确实刚倒下，身份（摔倒/上床）交云端裁定"
+            % (float(ev.get("trunk_deg") or 0), float(ev.get("upright_ago_ms") or 0)))
     if blind_no_evidence:
         result["skip_llm"] = "端侧 stage=uncertain 且无画面证据，只记录不问模型"
 
@@ -941,12 +997,33 @@ def triage_event(conn, cfg_, event_id: int, use_llm: bool = True,
     # 端侧明明只说"疑似"，主机却因为一张旧图拍板短信微信告警，越权。
     # 语义边界：L2 是"惊动家属的告警"，必须建立在端侧 confirmed 之上；
     # suspected 只配"提醒看一眼"，最多 L1。端侧没确认，主机大模型不能替它确认。
+    #
+    # ★ 2026-12-01 夜 · 唯一例外 R-FALL-TRANSITION
+    # 这条封顶在 A 测试里把一次真摔压没了：ev2160 用户真躺到地板上，
+    # 端侧给了 trunk=90.0°、923ms 前还直立着（物理证据齐全），只是 score=0.340
+    # 差 0.01 到阈值所以不 confirmed；云端复核看过 12 帧判 fall 0.90，
+    # 规则表据此定 L2 —— 然后被这段代码打回 L1，家属只收到"疑似跌倒，看一眼"。
+    #
+    # 为什么这个例外不违反 BUG-055 的本意：
+    #   ① 它要求的不是"模型说像跌倒"（那是 915 那条越权的来源），
+    #      而是端侧**实测**躯干横躺 + 2 秒内还直立过（is_cloud_transition 三道闸）
+    #   ② 云端复核必须 fall ≥0.75，低于门槛一律留在 L1
+    #   ③ 不完整画面不算证据：trunk=-1 / up_ago=-1 / 超 2 秒都不进这条路径
+    # 换句话说：端侧没确认，但端侧的**物理量**确认了；云端只是补上"摔倒还是上床"
+    # 这个身份判断。这正是"端侧检测 + 云端兜底"该有的分工。
     _stage = str(ev.get("stage") or "").lower()
     if _stage == "suspected" and d["level"] >= 2:
-        d["level"] = 1
-        d["reason"] = "疑似跌倒（端侧未确认），请查看画面确认住户状态"
-        d["action"] = "端侧仅判疑似，未确认跌倒；先查看画面确认，勿直接按告警处理"
-        result["suspected_cap"] = True
+        if rk.get("rule_id") == "R-FALL-TRANSITION":
+            d["reason"] = ("云端复核确认跌倒（端侧实测躯干 %.0f°、%.0f 秒前还站立）"
+                           % (float(_trunk or 0),
+                              float(ev.get("upright_ago_ms") or 0) / 1000.0))
+            d["action"] = "立即联系住户并在看板确认画面（云端已确认，端侧实测横躺）"
+            result["transition_upgraded"] = True
+        else:
+            d["level"] = 1
+            d["reason"] = "疑似跌倒（端侧未确认），请查看画面确认住户状态"
+            d["action"] = "端侧仅判疑似，未确认跌倒；先查看画面确认，勿直接按告警处理"
+            result["suspected_cap"] = True
 
     # BUG-058：uncertain（端侧明说看不清）封顶 L1，大模型不许凭图抬到 L2。
     # 实测 1180：stage=uncertain + trunk=-1（髋点缺失，端侧连"这是不是个完整
