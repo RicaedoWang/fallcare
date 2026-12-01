@@ -430,11 +430,13 @@ def _build_tools(conn, cfg_, event: dict, box: dict):
 # ==========================================================================
 # 落库
 # ==========================================================================
-def _dispatch_async(cfg_, alert_id: int) -> None:
+def _dispatch_async(cfg_, alert_id: int, only_missing: bool = False) -> None:
     """把投递放到后台线程，且**任何异常都不许回流到定级流程**。
 
     为什么必须异步：dev 环境一次 webhook 调用可能卡 6 秒（对端不回），
     但 `alerts` 落库和 HTTP 响应不能等它。入库是底线，投递是增强。
+
+    only_missing=True：合并抬级时只补投还没投过的层级（BUG-069）。
     """
     def run():
         try:
@@ -442,7 +444,7 @@ def _dispatch_async(cfg_, alert_id: int) -> None:
             conn2 = db.open_db(cfg_.db_path)
             try:
                 dispatch.ensure_playbooks(conn2, cfg_)
-                r = dispatch.dispatch(conn2, cfg_, alert_id)
+                r = dispatch.dispatch(conn2, cfg_, alert_id, only_missing=only_missing)
                 print("[dispatch] alert#%s -> %s（sent=%s failed=%s）"
                       % (alert_id, r.get("playbook_name") or r.get("error"),
                          r.get("sent_count"), r.get("failed_count")), flush=True)
@@ -611,9 +613,10 @@ def _emit_alert(conn, cfg_, ev: dict, level: int, action: str, reason: str,
             if new_eid not in merged:
                 merged.append(new_eid)
             old_lv = int(old["level"] or 0)
+            raised = level > old_lv
             # BUG-056 修复点 2：不再往 reason 末尾拼「｜同类事件合并」——家属
             # 不需要看到系统内部的黑话，合并这件事只进 info 和 merged_events。
-            if level > old_lv:
+            if raised:
                 # 新事件更严重（L1 变 L2）：级别、规则溯源、话术一起换成新的。
                 # 这不是"降级保护"的反例——级别只会往上走，家属收到的打扰程度
                 # 必须跟得上事态严重程度。
@@ -633,6 +636,15 @@ def _emit_alert(conn, cfg_, ev: dict, level: int, action: str, reason: str,
             conn.commit()
             info["merged_into"] = int(old["id"])
             info["merged_kept_level"] = old_lv
+            # BUG-069（2026-12-01 C2 实测 alert#975/#978）：级别从 L1 抬到 L2 时，
+            # 这条告警早先已经按 L1 的预案投过 child 了（fall_suspected 收件人只有
+            # child），抬到 L2 之后 livein 一次都没收到——同住老人是最能第一时间
+            # 赶到现场的人，漏掉他等于把这次 L2 降回了 L1。
+            # 只补没投过的层级，已经收到的人不再重复打扰。
+            # L2 不受静默时段限制，所以这里不查 quiet。
+            if raised and getattr(cfg_, "dispatch_enabled", True):
+                info["re_dispatched"] = True
+                _dispatch_async(cfg_, int(old["id"]), only_missing=True)
             return int(old["id"])
 
     # ---- 3. 静默时段 ----

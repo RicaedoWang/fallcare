@@ -226,13 +226,17 @@ def _send_one(conn, cfg, alert_id: int, pb, tier: str, member: dict,
 
 
 def dispatch(conn, cfg, alert_id: int, force: bool = False,
-             ignore_defer: bool = False) -> dict:
+             ignore_defer: bool = False, only_missing: bool = False) -> dict:
     """主入口：一条告警该通知谁、发什么、发没发出去。
 
     幂等：同一 alert 已经有投递记录就直接返回，不重复轰炸（除非 force=True）。
 
     ignore_defer：sweep 到期补发时传 True。正常调用一律 False——躺家具信号的 L1
     靠这个闸挡住，否则延迟机制等于没写。
+
+    only_missing：只投还没有投过的层级（BUG-069）。合并把级别从 L1 抬到 L2 时，
+    L1 已经投过 child 了，但 livein/village 一次都没投——只补缺的，不重复打扰
+    已经收到过的人。
     """
     t0 = time.time()
     alert = conn.execute("SELECT * FROM alerts WHERE id=?", (alert_id,)).fetchone()
@@ -246,7 +250,11 @@ def dispatch(conn, cfg, alert_id: int, force: bool = False,
                     "alert_id": alert_id, "defer_until": int(du),
                     "remain_s": int((int(du) - db.now_ms()) / 1000)}
 
-    if not force:
+    done_tiers = set()
+    if only_missing:
+        done_tiers = {d["tier"] for d in db.deliveries_for_alert(conn, alert_id)}
+
+    if not force and not only_missing:
         old = db.deliveries_for_alert(conn, alert_id)
         if old:
             return {"ok": True, "skipped": "该告警已投递过", "alert_id": alert_id,
@@ -261,9 +269,18 @@ def dispatch(conn, cfg, alert_id: int, force: bool = False,
                 "alert_id": alert_id}
 
     tiers = json.loads(pb["recipients"] or '["child"]')
+    if only_missing and tiers:
+        # 抬级补发只补第一层。L2 的 recipients[0] 是 livein（同住老人），
+        # 这是「级别升了、最该先知道的人却没收到」的唯一场景。
+        # 不能把三层一次性发完——village（村委会）必须等 ack 超时逐级升级，
+        # 否则一次躺沙发会让村委会在 30 秒内收到通知。
+        tiers = tiers[:1]
     profile = load_profile(cfg)
     sent, attempted = [], []
     for tier in tiers:
+        if only_missing and tier in done_tiers:
+            attempted.append({"tier": tier, "skipped": "该层级已投递过，不重复打扰"})
+            continue
         people = members_of_tier(cfg, tier)
         if not people:
             attempted.append({"tier": tier, "skipped": "该层级没有联系人"})

@@ -553,10 +553,20 @@ def pick_playbook(conn, type_: str, stage: str, level: int):
 
     匹配优先级：类型+阶段全中 > 类型中 > 通配；同精度下 min_level 越大越优先。
     这样"确认跌倒"不会误用"疑似跌倒"的温和流程。
+
+    BUG-069（2026-12-01 C2 实测）：合并会把 `alerts.event_id` 换成最新那条事件，
+    而最新那条不一定是高级别的。`alert#975`/`#978` 级别都是 2，但 event_id 指向
+    stage=suspected 的事件，于是匹配到 `fall_suspected`（收件人只有 child），
+    **同住的 livein 永远收不到这条"确认跌倒"**。
+    所以级别 >= 2 时先按 min_level 过滤：级别是结论，不能被 stage 降级。
     """
     rows = conn.execute(
         "SELECT * FROM playbooks WHERE min_level<=? ORDER BY min_level DESC", (level,)
     ).fetchall()
+    if int(level) >= 2:
+        strict = [r for r in rows if int(r["min_level"]) >= 2]
+        if strict:
+            rows = strict
     best, best_score = None, -1
     for r in rows:
         mt, ms = r["match_type"], r["match_stage"]
@@ -567,6 +577,10 @@ def pick_playbook(conn, type_: str, stage: str, level: int):
         score = (0 if mt == "*" else 2) + (0 if ms == "*" else 1)
         if score > best_score:
             best, best_score = r, score
+    # 过滤后 stage 对不上也不能返回 None：那等于"确认跌倒了却没有预案"，
+    # 比选错预案更糟（家属一条都收不到）。退回该级别的第一条。
+    if best is None and rows:
+        best = rows[0]
     return best
 
 
