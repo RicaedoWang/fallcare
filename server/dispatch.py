@@ -124,14 +124,28 @@ def resident_of(cfg) -> dict:
 # 文案渲染
 # --------------------------------------------------------------------------
 def _criteria(ev) -> str:
-    """把判据写成人能看懂的一行。缺字段就跳过，不编数字。"""
+    """把判据写成人能看懂的一行。缺字段就跳过，不编数字。
+
+    2026-12-01 实测修正（BUG-066 / BUG-068）。原来这里三个判据全在说假话：
+
+    - `trunk_deg = -1` 是端侧"关键点没算出姿态"的哨兵值（`ai_mix.py:1148`），
+      不是角度。旧代码只判 `is not None`，于是家属会看到「躯干 -1°」。
+      实测 215 条 confirmed 里 79.5% 是 -1。
+    - `leg_ext` 端侧长期硬编码 `0`（`ai_mix.py:1150`），判据③从没实现过。
+      旧代码渲染成「下肢伸展 0.00」——拿一条不存在的判据给告警背书。
+    - `frames` 发的是 `FALL_EVERY`（falldown **检测间隔**，当前 2），
+      不是"连续判定帧数"。全库 957 条 fall 里 882 条都是 2。
+      旧代码渲染成「连续 2 帧」，是凭空的持续性证据——家属和模型都会被骗。
+
+    `frames` 先不渲染：等端侧发出真实的连续计数再启用，否则宁可少一行也不编一行。
+    """
     bits = []
-    if ev.get("trunk_deg") is not None:
-        bits.append("躯干 %.0f°" % float(ev["trunk_deg"]))
-    if ev.get("leg_ext") is not None:
-        bits.append("下肢伸展 %.2f" % float(ev["leg_ext"]))
-    if ev.get("frames") is not None:
-        bits.append("连续 %d 帧" % int(ev["frames"]))
+    tr = ev.get("trunk_deg")
+    if isinstance(tr, (int, float)) and tr >= 0:
+        bits.append("躯干 %.0f°" % float(tr))
+    le = ev.get("leg_ext")
+    if isinstance(le, (int, float)) and le > 0:
+        bits.append("下肢伸展 %.2f" % float(le))
     return "、".join(bits) if bits else "（端侧未上传细分判据）"
 
 
