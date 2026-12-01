@@ -42,7 +42,13 @@ USER_TEMPLATE = (
     "- 正常站立、行走、坐着、蹲着弯腰捡东西 → 不是跌倒\n"
     "- 躺在床上或沙发上 → 不是跌倒\n"
     "- 身体横卧在地面、四肢摊开、躯干接近水平 → 是跌倒\n\n"
-    '严格按此格式输出 JSON：{{"verdict":"fall|not_fall|unclear","confidence":0到1的小数,"reason":"二十字以内"}}'
+    "另外请说明：**这个人的躯干看得见吗？**（判断摔倒靠的是头、肩、髋，不是脚）\n"
+    "- 头、肩、躯干、髋部都在画面内，腿或脚出画也算 → full\n"
+    "- 躯干被裁掉或被挡住，只剩脚/手/头 → partial\n"
+    "- 完全没看到人 → none\n"
+    "这一项直接影响能不能采信你的结论——只看到局部时，请老实写 partial。\n\n"
+    '严格按此格式输出 JSON：{{"verdict":"fall|not_fall|unclear","confidence":0到1的小数,'
+    '"visible":"full|partial|none","reason":"二十字以内"}}'
 )
 
 MULTI_TEMPLATE = (
@@ -55,9 +61,16 @@ MULTI_TEMPLATE = (
     "- 各帧姿态基本一致（一直站着、一直坐着、一直蹲着）→ 没有跌倒\n"
     "- 人本来就在床上或沙发上 → 没有跌倒\n"
     "- 某几帧里根本没有看到人 → trajectory 记 no_person，verdict 记 unclear\n\n"
+    "另外请判断：**这个人的躯干在画面里看得见吗？**（判断摔倒靠头、肩、髋，不靠脚）\n"
+    "- 头、肩、躯干、髋部都在画面内；腿或脚出画也算 full\n"
+    "- 躯干被画面边缘裁掉、被家具挡住，只剩脚/手/头 → partial\n"
+    "- 完全没看到人 → none\n"
+    "这一项决定你的结论能不能被采信：只看到局部时判 not_fall，等于替没看到的部分打包票。\n"
+    "宁可写 partial，也不要猜。\n\n"
     "注意：图片可能较小、较暗；单帧看着可疑但前后帧一致时，以\"没有变化\"为准。\n\n"
     '严格按此格式输出 JSON：{{"verdict":"fall|not_fall|unclear","confidence":0到1的小数,'
-    '"trajectory":"falling|already_down|upright|no_person|unclear","reason":"二十字以内"}}'
+    '"trajectory":"falling|already_down|upright|no_person|unclear",'
+    '"visible":"full|partial|none","reason":"二十字以内"}}'
 )
 
 MAX_FRAMES = 12         # 单次最多送几张。端侧每个事件钉 12 帧（前0.4s+后2.8s），
@@ -100,6 +113,14 @@ def _parse(text: str) -> dict:
         if tj not in ("falling", "already_down", "upright", "no_person", "unclear"):
             tj = "unclear"
         out["trajectory"] = tj
+    # visible（2026-12-01 加）：身体是否完整在画面里。
+    # 为什么必须有这一项：实测 ev1270（人工标 real_fall）画面里只剩脚和拖鞋，
+    # 复核却给了 not_fall 0.8/0.9——它不是撒谎，是只能看见脚。这种结论
+    # 不能用来降低告警级别。模型没给或给了非法值时按 partial 处理（保守）。
+    vis = str(d.get("visible", "partial")).lower()
+    if vis not in ("full", "partial", "none"):
+        vis = "partial"
+    out["visible"] = vis
     return out
 
 

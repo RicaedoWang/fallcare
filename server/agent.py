@@ -291,13 +291,19 @@ def _verify_signals(conn, ev: dict, claimed, verdict: dict | None) -> dict:
         elif s == "scene_lie_on_furniture":
             v = str((verdict or {}).get("verdict") or "").lower()
             conf = float((verdict or {}).get("confidence") or 0.0)
-            if v == "not_fall" and conf >= 0.70 and not has_trunk:
-                out["signals"].append({"signal": s, "verdict": v, "conf": conf})
+            vis = str((verdict or {}).get("visible") or "partial").lower()
+            # visible=full 是硬条件（2026-12-01 落地验收加的）：
+            # full 指"头到髋的躯干可见"（腿脚出画不影响判断，摔倒看的是躯干）。
+            # ev1270 人工标 real_fall，画面里只剩脚和拖鞋，复核仍给 not_fall 0.8/0.9。
+            # 只看到局部时判"没摔倒"，等于替没看到的部分打包票，不能作为降级依据。
+            if v == "not_fall" and conf >= 0.70 and not has_trunk and vis == "full":
+                out["signals"].append({"signal": s, "verdict": v, "conf": conf,
+                                       "visible": vis})
             else:
                 out["dropped"].append({
                     "signal": s,
-                    "why": "复核 verdict=%s conf=%.2f，或端侧已实测横躺(trunk=%s)"
-                           % (v or "无", conf, trunk)})
+                    "why": "复核 verdict=%s conf=%.2f visible=%s，或端侧已实测横躺(trunk=%s)"
+                           % (v or "无", conf, vis, trunk)})
     return out
 
 
@@ -701,6 +707,8 @@ def triage_event(conn, cfg_, event_id: int, use_llm: bool = True,
 
     # ---- 规则定级（T-802）：规则表先行，模型只做补充 ----
     rk = risk.classify(ev, cfg=cfg_, profile=profile, verdict=box["verdict"])
+    # 复核前的规则结论。复核允许改级别，但改完要能退回来（见下面的双证据闸）。
+    rk_pre_review = dict(rk)
 
     # ---- "端侧明说看不清"且手上没有画面：不许问模型 ----
     # 实测教训（2026-11-16）：注入一条 stage=uncertain 事件走完整 triage，
@@ -718,9 +726,18 @@ def triage_event(conn, cfg_, event_id: int, use_llm: bool = True,
 
     # ---- 二次确认（T-805 第 1 层）：confirmed 但单帧模型分不高时，先看一眼图 ----
     # 只在这一段花这 1~3 秒。复核判 fall → 二次 classify 命中 R-FALL-VISION 升 L2；
-    # 复核判 not_fall → 维持 L1（规则是下限，复核不许把 confirmed 压成"没事"）。
+    # 复核判 not_fall → 命中 R-FALL-NOTFALL 降 L1（该规则自带 max_trunk_deg:45 物理闸）。
+    #
+    # 2026-12-01（C2 实测）：这里原来只认 rk["needs_review"]，而 needs_review 只写在
+    # R-FALL-MID(#7) / R-FALL-LOW(#9) 上——独居住户的 confirmed 全被 R-FALL-ALONE-ELDER(#4)
+    # 先吃掉，needs_review 恒 False，云端复核在这条链上一次都没跑过。
+    # 「单帧分不高时先看一眼图」是两层检测的核心，不该被规则顺序关掉，所以按分数兜底：
+    #   confirmed 且 score < FAST_L2_SCORE(0.55) → 必须复核
+    #   score ≥ 0.55 → 走快通道，一秒都不耽误（真摔优先）
+    _mid_band = (str(ev.get("stage") or "").lower() == "confirmed"
+                 and float(ev.get("score") or 0.0) < FAST_L2_SCORE)
     if (use_llm
-            and rk.get("needs_review")
+            and (rk.get("needs_review") or _mid_band)
             and box["verdict"] is None
             and getattr(cfg_, "mid_band_review", True)
             and ev.get("thumb_path")
@@ -730,8 +747,16 @@ def triage_event(conn, cfg_, event_id: int, use_llm: bool = True,
             box["verdict"] = v
             box["review_auto"] = True
             rk_after = risk.classify(ev, cfg=cfg_, profile=profile, verdict=v)
-            # 复核只能往上抬级，不能把规则定下的级别往下压
-            if rk_after["level"] > rk["level"]:
+            # 2026-12-01（C2 实测）：这里原来只认「抬级」（`>`），于是复核出
+            # not_fall 算出来的 L1 被直接丢掉，R-FALL-NOTFALL 成了死代码——
+            # 级别恒为 ALONE 的 L2，85% 的躺家具误报一条都降不下来。
+            # 现在的边界：
+            #   抬级 → 任何时候都接受（规则是下限）
+            #   压级 → 只接受 R-FALL-NOTFALL。它自带 max_trunk_deg:45，
+            #          端侧实测躯干横躺时压不动，这是 B2 定下的产品行为；
+            #          别的规则不许借复核结论压级。
+            if (int(rk_after.get("level", 0)) > int(rk.get("level", 0))
+                    or rk_after.get("rule_id") == "R-FALL-NOTFALL"):
                 rk = rk_after
 
     base = int(rk.get("level", 0))
@@ -763,6 +788,11 @@ def triage_event(conn, cfg_, event_id: int, use_llm: bool = True,
         result["mode"] = "fast-path"
         result["fast_path"] = True
         result["fast_rule"] = "confirmed 且 score≥%.2f" % FAST_L2_SCORE
+    elif use_llm and cfg_.api_key and rk.get("rule_id") == "R-FALL-VISION":
+        # 复核（_auto_review）已经判 fall 且过了 VISION 的 0.75 门槛 → 级别无需再议。
+        # 此时再让 Agent 走 3~4 轮工具调用写文案，等于给真摔加 7~10 秒。
+        # 家属这一刻需要的是通知，不是叙述。
+        result["skip_llm"] = "复核已确认跌倒（R-FALL-VISION），直接发，不写文案"
     elif use_llm and cfg_.api_key:
         try:
             from langchain.agents import create_agent
@@ -810,6 +840,31 @@ def triage_event(conn, cfg_, event_id: int, use_llm: bool = True,
         except Exception as e:
             result["mode"] = "rule-fallback"
             result["error"] = "%s: %s" % (type(e).__name__, str(e)[:200])
+
+    # ---- 双证据闸：复核 not_fall 想降级，必须 Agent 也看到"躺在家具上" ----
+    # 2026-12-01（落地验收实测 ev1270，人工标注 real_fall）：
+    # 复核只看到"脚和拖鞋"就判了 not_fall 0.8 → R-FALL-NOTFALL 直接把一条真摔
+    # 降成 L1（只投 child，跳过同住人）。一张不完整的画面不足以推翻端侧的 confirmed。
+    # 所以降级需要两条独立的云端证据一致：
+    #   ① 复核（review.py，12 帧）判 not_fall 且置信度≥0.70、端侧没实测横躺
+    #   ② Agent 独立看同一批帧，复核通过 scene_lie_on_furniture
+    # 缺哪条都维持规则级别。代价是降级会更保守（躺椅子上刷手机这类不降），
+    # 换来的是"真摔不会被一张脚部特写降级"。
+    if rk.get("rule_id") == "R-FALL-NOTFALL":
+        _names = {s.get("signal") for s in
+                  ((result.get("context_verified") or {}).get("signals") or [])
+                  if isinstance(s, dict)}
+        if "scene_lie_on_furniture" not in _names:
+            rk = dict(rk_pre_review)
+            base = int(rk.get("level", 0))
+            result.update({
+                "rule_level": base, "rule_level_name": LEVEL_NAME[base],
+                "rule_id": rk.get("rule_id"), "rule_name": rk.get("rule_name"),
+                "rule_why": rk.get("why"), "needs_review": rk.get("needs_review"),
+                "notfall_held": True,
+                "notfall_held_why": "复核判 not_fall，但 Agent 未确认躺在家具上，"
+                                    "维持规则级别（防止一张局部画面降级真摔）",
+            })
 
     d = box.get("decision")
     if d is None:

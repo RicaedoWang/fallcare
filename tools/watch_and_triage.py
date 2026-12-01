@@ -12,11 +12,21 @@
     的动作，不该塞进收包路径。所以拆成独立进程，只补数据，不动核心链路。
 
 用法：
-    python -m tools.watch_and_triage            # 持续轮询
+    python -m tools.watch_and_triage            # 持续轮询（默认开云端复核）
     python -m tools.watch_and_triage --once     # 只补一轮就退出
-    python -m tools.watch_and_triage --llm      # 允许调 LLM（慢，演示别开）
+    python -m tools.watch_and_triage --no-llm   # 逃生开关：只跑规则，不调模型
 
-定级用 use_llm=False 的纯规则通道，毫秒级返回；LLM 复核留给人工或前端触发。
+2026-12-01（C2 实测后改默认）：
+    原来默认 use_llm=False，注释写着「演示别开」。后果不是"慢一点"，是
+    **B 批次整条云端兜底链路在生产上一次都没跑过**——C2 那 21 分钟里
+    Agent 一次没被调用、context_signals 整表为空、35 条 L2 全是规则裸判。
+    端侧检测 + 云端兜底是这个项目的核心分工，默认关掉等于只有一半。
+
+    但不能对所有事件开：C2 实测 193 条 / 21 分钟 ≈ 9.2 条/分钟，
+    单条 triage 调模型 6~10 秒，串行吞吐约 8 条/分钟 → 队列必然积压。
+    所以只在 stage=confirmed 调模型（C2 里 76 条 / 21 分钟 ≈ 3.6 条/分钟，
+    余量 2 倍以上）；suspected/uncertain 本来就被封顶 L1，
+    让规则毫秒级处理完，既省时间又省钱。
 """
 import argparse
 import json
@@ -33,8 +43,14 @@ from server import agent, config, db  # noqa: E402
 POLL_S = 2.0
 
 
-def pending(conn, limit=5):
+def pending(conn, limit=5, since_ms=None):
     """还没有告警的事件。alerts.event_id 上没有就说明没人处置过。
+
+    since_ms（2026-12-01 加）：只补最近 N 分钟的事件。
+    实测教训：C2 那一轮停机 + llm=False，攒下 186 条未处置（86 条 confirmed）。
+    重启后如果全量补跑，会拿模型重算两小时前的旧事件——既烧钱，又会让家属
+    列表里突然冒出一堆过去时告警。旧事件留在库里不动（那是历史，不是漏报），
+    但绝不能再进处置队列。
 
     优先级插队（2026-11-16，真摔告警被积压队列挡住）：
     原来是 ORDER BY e.id ASC 的 FIFO，53 条 uncertain 噪音积压时，真摔
@@ -54,10 +70,11 @@ def pending(conn, limit=5):
     出现过的事件也一并算作已处置。
     """
     rows = conn.execute(
-        """SELECT e.id, e.seq, e.type, e.stage, e.score, e.trunk_deg
+        """SELECT e.id, e.seq, e.type, e.stage, e.score, e.trunk_deg, e.track
              FROM events e
              LEFT JOIN alerts a ON a.event_id = e.id
             WHERE a.id IS NULL AND e.type IN ('fall', 'still', 'bed_exit')
+              AND (? IS NULL OR e.received_at >= ?)
             ORDER BY
                 CASE
                     WHEN e.stage='confirmed' AND e.trunk_deg IS NOT NULL
@@ -67,6 +84,7 @@ def pending(conn, limit=5):
                     ELSE 3
                 END ASC,
                 e.id ASC""",
+        (since_ms, since_ms),
     ).fetchall()
 
     # 已被合并进某条告警的事件，不再重复处置。SQL 里拿 JSON 数组没法干净地
@@ -84,42 +102,85 @@ def pending(conn, limit=5):
     return out[:limit]
 
 
+def recently_alerted(conn, track, window_s: float) -> bool:
+    """同一轨道在合并窗口内已经处置过 → 这条事件反正会被合并，不必再花模型时间。
+
+    为什么需要（2026-12-01 落地）：C2 实测躺沙发 21 分钟产生 76 条 confirmed。
+    每条都调模型（复核 3s + Agent 8s ≈ 11s），串行要 14 分钟才追完，
+    队列一积压，后面真摔的事件就得排在几十条误报后面——
+    "云端兜底"反而把"必须快"的那条拖慢了。
+    5 分钟内同 track 已有告警说明这条注定并进那条，规则定级足够。
+    """
+    if track is None:
+        return False
+    row = conn.execute(
+        "SELECT 1 FROM alerts a JOIN events e ON e.id = a.event_id "
+        "WHERE e.track = ? AND a.level > 0 AND a.created_at >= ? LIMIT 1",
+        (track, db.now_ms() - int(window_s * 1000))).fetchone()
+    return bool(row)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--once", action="store_true", help="只补一轮")
-    ap.add_argument("--llm", action="store_true", help="允许调用 LLM 复核（慢）")
+    ap.add_argument("--no-llm", action="store_true",
+                    help="只跑规则，不调模型（排障/断网时用）")
+    ap.add_argument("--llm", action="store_true", help="兼容旧调用；现在默认就开")
     ap.add_argument("--interval", type=float, default=POLL_S)
+    ap.add_argument("--max-age-min", type=float, default=30,
+                    help="只补最近 N 分钟的事件（默认 30；旧事件留在库里不重跑）")
     args = ap.parse_args()
 
+    use_llm = not args.no_llm
     cfg = config.load()
     cfg.ensure_dirs()
     conn = db.open_db(cfg.db_path)
 
-    print("[triage-watch] db=%s llm=%s interval=%.1fs"
-          % (cfg.db_path, args.llm, args.interval))
+    print("[triage-watch] db=%s llm=%s interval=%.1fs 只看最近 %s 分钟"
+          % (cfg.db_path, use_llm, args.interval, args.max_age_min))
+    since_ms = (db.now_ms() - int(args.max_age_min * 60000)
+                if args.max_age_min and args.max_age_min > 0 else None)
     n_total = 0
     while True:
         try:
-            rows = pending(conn)
+            rows = pending(conn, since_ms=since_ms)
         except Exception as e:
             print("[!] 查询失败 %s: %s" % (type(e).__name__, e))
             rows = []
 
         for r in rows:
             eid = r["id"]
+            # 只有 confirmed 值得花模型时间：suspected/uncertain 封顶 L1，
+            # 场景复核也不该由它们触发（会让队列追不上端侧，见文件头）。
+            want_llm = use_llm and str(r["stage"] or "").lower() == "confirmed"
+            why_rule = ""
+            if want_llm and recently_alerted(conn, r["track"],
+                                             float(cfg.merge_window_s or 300)):
+                want_llm = False
+                why_rule = " 合并窗口内已处置"
             t0 = time.time()
             try:
                 res = agent.triage_event(conn, cfg, eid,
-                                         use_llm=args.llm, persist=True)
+                                         use_llm=want_llm, persist=True)
             except Exception as e:
                 print("[!] #%d triage 失败 %s: %s" % (eid, type(e).__name__, e))
                 continue
             ms = (time.time() - t0) * 1000
             if res.get("ok"):
                 n_total += 1
-                print("[+] #%d seq=%s %s/%s score=%s -> L%s %s (%.0fms)"
+                extra = ""
+                if res.get("context_verified", {}).get("signals"):
+                    extra += " 信号=%s" % [
+                        s.get("signal") for s in res["context_verified"]["signals"]]
+                if res.get("merged_into"):
+                    extra += " 合并进#%s" % res["merged_into"]
+                print("[+] #%d seq=%s %s/%s score=%s -> L%s %s %s (%.0fms%s%s)"
                       % (eid, r["seq"], r["type"], r["stage"], r["score"],
-                         res.get("level"), res.get("rule_id"), ms))
+                         res.get("level"), res.get("rule_id"),
+                         res.get("mode"), ms,
+                         " llm" if want_llm else " rule", why_rule))
+                if extra:
+                    print("    " + extra.strip())
             else:
                 print("[!] #%d 未处置：%s" % (eid, res.get("error")))
 

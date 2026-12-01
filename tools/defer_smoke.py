@@ -57,6 +57,18 @@ def make_env() -> config.Settings:
     dbp = dst / "fallcare.db"
     if dbp.exists():
         dbp.unlink()
+    # 档案里的 quiet_hours（22:30~06:30）会让 L1 在夜间直接不投递——
+    # 延迟逻辑就永远测不到（2026-12-01 在 22:32 跑，A~E 全 FAIL 才发现）。
+    # 这套验收只测"延迟"这一层，把副本档案的静默时段摘掉；
+    # 静默时段本身是另一条产品行为，不该混进这里。
+    prof = dst / "profile.json"
+    if prof.exists():
+        try:
+            p = json.loads(prof.read_text(encoding="utf-8"))
+            p["quiet_hours"] = []
+            prof.write_text(json.dumps(p, ensure_ascii=False, indent=2), encoding="utf-8")
+        except (ValueError, OSError):
+            pass
     cfg = config.load()
     cfg.data_dir = dst
     cfg.logs_dir = dst / "logs"

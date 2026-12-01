@@ -132,9 +132,18 @@ DETERMINISTIC = [
      {"stage": "confirmed", "score": 0.44, "trunk_deg": 50.0},
      ["scene_lie_on_floor"], None, "pass"),
 
-    ("真实证据：not_fall 0.90 + trunk=-1 提 scene_lie_on_furniture",
+    ("真实证据：not_fall 0.90 + trunk=-1 + 躯干可见 提 scene_lie_on_furniture",
      {"stage": "confirmed", "score": 0.44, "trunk_deg": -1.0},
-     ["scene_lie_on_furniture"], {"verdict": "not_fall", "confidence": 0.90}, "pass"),
+     ["scene_lie_on_furniture"],
+     {"verdict": "not_fall", "confidence": 0.90, "visible": "full"}, "pass"),
+
+    # 2026-12-01 加：复核只看到局部时，not_fall 不能作为"躺家具"的证据。
+    # 实测 ev1270（人工标 real_fall）画面只剩脚和拖鞋，复核给 not_fall 0.8，
+    # 若不挡住，真摔会被降级。visible 缺省按 partial 处理，同样丢弃。
+    ("复核只看到局部（visible=partial）→ 丢 scene_lie_on_furniture",
+     {"stage": "confirmed", "score": 0.44, "trunk_deg": -1.0},
+     ["scene_lie_on_furniture"],
+     {"verdict": "not_fall", "confidence": 0.90, "visible": "partial"}, "drop"),
 ]
 
 # ==========================================================================
